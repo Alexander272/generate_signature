@@ -2,15 +2,11 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit'
 import { setupListeners } from '@reduxjs/toolkit/query'
 
 import { apiSlice } from './apiSlice'
-import { formPath, formReducer } from '@/features/formSlice'
-import { dialogPath, dialogReducer } from '@/features/dialog/dialogSlice'
+import { constructorPath, constructorReducer } from '@/features/constructor/constructorSlice'
 
 const rootReducer = combineReducers({
 	[apiSlice.reducerPath]: apiSlice.reducer,
-	[formPath]: formReducer,
-	[dialogPath]: dialogReducer,
-	// [dataTablePath]: dataTableReducer,
-	// [employeesPath]: employeesReducer,
+	[constructorPath]: constructorReducer,
 })
 
 export const store = configureStore({

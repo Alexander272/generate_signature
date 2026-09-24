@@ -55,6 +55,6 @@ const baseQuery = fetchBaseQuery({
 export const apiSlice = createApi({
 	reducerPath: 'api',
 	baseQuery: baseQuery,
-	tagTypes: [],
+	tagTypes: ['Template', 'Generation'],
 	endpoints: () => ({}),
 })

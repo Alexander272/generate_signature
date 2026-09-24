@@ -9,7 +9,7 @@ export const Layout = () => {
 	const location = useLocation()
 
 	return (
-		<Box minHeight='100vh' height='100vh' display='flex' flexDirection='column' pb={4}>
+		<Box minHeight='100vh' height='100vh' display='flex' flexDirection='column'>
 			<LayoutHeader />
 			<Suspense key={location.key} fallback={<Fallback />}>
 				<Outlet />

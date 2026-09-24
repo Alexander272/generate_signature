@@ -9,57 +9,29 @@ import (
 
 type (
 	Config struct {
-		Environment string `yaml:"environment" env:"APP_ENV" env-default:"dev"`
-		LogLevel    string `yaml:"log_level" env-default:"info"`
-		LogSource   bool   `yaml:"log_source" env-default:"false"`
+		Environment string          `yaml:"environment" env:"APP_ENV" env-default:"dev"`
+		LogLevel    string          `yaml:"log_level" env-default:"info"`
+		LogSource   bool            `yaml:"log_source" env-default:"false"`
 		Postgres    PostgresConfig
 		Http        HttpConfig
 		Limiter     LimiterConfig
-		// ErrorBot    ErrorBotConfig
 	}
 
 	HttpConfig struct {
 		Host               string        `yaml:"host" env:"HOST" env-default:"localhost"`
-		Port               string        `yaml:"port" env:"PORT" env-default:"9001"`
+		Port               string        `yaml:"port" env:"PORT" env-default:"9010"`
 		ReadTimeout        time.Duration `yaml:"read_timeout" env:"READ_TIMEOUT" env-default:"10s"`
 		WriteTimeout       time.Duration `yaml:"write_timeout" env:"WRITE_TIMEOUT" env-default:"10s"`
 		MaxHeaderMegabytes int           `yaml:"max_header_bytes" env-default:"1"`
 	}
 
-	RedisConfig struct {
-		Host     string `yaml:"host" env:"REDIS_HOST"`
-		Port     string `yaml:"port" env:"REDIS_PORT"`
-		DB       int    `yaml:"db" env:"REDIS_DB"`
-		Password string `env:"REDIS_PASSWORD"`
-	}
-
 	PostgresConfig struct {
-		Host     string `yaml:"host" env:"POSTGRES_HOST"`
-		Port     string `yaml:"port" env:"POSTGRES_PORT"`
-		Username string `yaml:"username" env:"POSTGRES_NAME"`
-		Password string `env:"POSTGRES_PASSWORD"`
-		DbName   string `yaml:"db_name" env:"POSTGRES_DB"`
-		SSLMode  string `yaml:"ssl_mode" env:"POSTGRES_SSL"`
-	}
-
-	AuthConfig struct {
-		AccessTokenTTL  time.Duration `yaml:"access_token_ttl" env-default:"10m"`
-		RefreshTokenTTL time.Duration `yaml:"refresh_token_ttl" env-default:"24h"`
-		LimitAuthTTL    time.Duration `yaml:"limit_auth_ttl" env-default:"30m"`
-		CountAttempt    int32         `yaml:"count_attempt" env-default:"5"`
-		ConfirmTTL      time.Duration `yaml:"confirm_ttl" env-default:"1h"`
-		Secure          bool          `yaml:"secure" env-default:"false"`
-		Domain          string        `yaml:"domain" env-default:"sealur.ru"`
-		Key             string        `env:"KEY_PEM"`
-	}
-
-	KeycloakConfig struct {
-		Url          string `yaml:"keycloak_url" env:"KEYCLOAK_URL"`
-		ClientId     string `env:"KEYCLOAK_CLIENT_ID"`
-		ClientSecret string `env:"KEYCLOAK_CLIENT_SECRET"`
-		Realm        string `yaml:"keycloak_realm" env:"KEYCLOAK_REALM"`
-		Root         string `env:"KEYCLOAK_ROOT"`
-		RootPass     string `env:"KEYCLOAK_ROOT_PASS"`
+		Host     string `yaml:"host" env:"POSTGRES_HOST" env-default:"127.0.0.1"`
+		Port     string `yaml:"port" env:"POSTGRES_PORT" env-default:"5432"`
+		Username string `yaml:"username" env:"POSTGRES_NAME" env-default:"postgres"`
+		Password string `yaml:"password" env:"POSTGRES_PASSWORD"`
+		DbName   string `yaml:"db_name" env:"POSTGRES_DB" env-default:"signatures"`
+		SSLMode  string `yaml:"ssl_mode" env:"POSTGRES_SSL" env-default:"disable"`
 	}
 
 	LimiterConfig struct {

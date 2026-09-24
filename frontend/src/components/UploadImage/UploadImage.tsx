@@ -6,7 +6,7 @@ import { TrashIcon } from '@/components/Icons/TrashIcon'
 import { ImageIcon } from './ImageIcon'
 import { Image } from './Image'
 import Input from './Input'
-import { transformBase64ToFile } from '@/features/form/utils/base64'
+import { transformBase64ToFile } from '@/utils/file'
 
 type Props = {
 	fullscreen?: boolean

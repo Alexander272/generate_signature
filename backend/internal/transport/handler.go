@@ -5,7 +5,8 @@ import (
 
 	"github.com/Alexander272/generate_signature/backend/internal/config"
 	"github.com/Alexander272/generate_signature/backend/internal/services"
-	"github.com/Alexander272/generate_signature/backend/internal/transport/signature"
+	"github.com/Alexander272/generate_signature/backend/internal/transport/generation"
+	"github.com/Alexander272/generate_signature/backend/internal/transport/template"
 	"github.com/Alexander272/generate_signature/backend/pkg/limiter"
 	"github.com/gin-gonic/gin"
 )
@@ -42,5 +43,8 @@ func (h *Handler) Init(conf *config.Config) *gin.Engine {
 func (h *Handler) initAPI(router *gin.Engine, conf *config.Config) {
 	api := router.Group("/api")
 
-	signature.Register(api, h.services.Signature)
+	if h.services.Template != nil {
+		template.Register(api, h.services.Template)
+	}
+	generation.Register(api, h.services.Generation)
 }

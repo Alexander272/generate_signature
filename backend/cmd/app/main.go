@@ -11,17 +11,19 @@ import (
 	"time"
 
 	"github.com/Alexander272/generate_signature/backend/internal/config"
+	"github.com/Alexander272/generate_signature/backend/internal/repository"
 	"github.com/Alexander272/generate_signature/backend/internal/server"
 	"github.com/Alexander272/generate_signature/backend/internal/services"
 	"github.com/Alexander272/generate_signature/backend/internal/transport"
 	"github.com/Alexander272/generate_signature/backend/pkg/logger"
+	"github.com/Alexander272/generate_signature/backend/pkg/postgres"
 	"github.com/subosito/gotenv"
 )
 
 func main() {
 	//* Init config
-	if err := gotenv.Load("../.env"); err != nil {
-		log.Fatalf("error loading env variables: %s", err.Error())
+	if err := gotenv.Load(".env"); err != nil {
+		log.Printf("warning: error loading .env file: %s", err.Error())
 	}
 
 	conf, err := config.Init("configs/config.yaml")
@@ -31,50 +33,26 @@ func main() {
 	logger.NewLogger(logger.WithLevel(conf.LogLevel), logger.WithAddSource(conf.LogSource))
 
 	//* Dependencies
-	// db, err := postgres.NewPostgresDB(postgres.Config{
-	// 		Host:     conf.Postgres.Host,
-	// 		Port:     conf.Postgres.Port,
-	// 		Username: conf.Postgres.Username,
-	// 		Password: conf.Postgres.Password,
-	// 		DBName:   conf.Postgres.DbName,
-	// 		SSLMode:  conf.Postgres.SSLMode,
-	// })
-	// if err != nil {
-	// 	log.Fatalf("failed to initialize db: %s", err.Error())
-	// }
+	db, err := postgres.NewPostgresDB(postgres.Config{
+		Host:     conf.Postgres.Host,
+		Port:     conf.Postgres.Port,
+		Username: conf.Postgres.Username,
+		Password: conf.Postgres.Password,
+		DBName:   conf.Postgres.DbName,
+		SSLMode:  conf.Postgres.SSLMode,
+	})
+	if err != nil {
+		log.Fatalf("failed to initialize db: %s", err.Error())
+	}
 
-	// memDB, err := redis.NewRedisClient(redis.Config{
-	// 	Host:     conf.Redis.Host,
-	// 	Port:     conf.Redis.Port,
-	// 	DB:       conf.Redis.DB,
-	// 	Password: conf.Redis.Password,
-	// })
-	// if err != nil {
-	// 	log.Fatalf("failed to initialize redis %s", err.Error())
-	// }
-
-	// tokenManager, err := auth.NewManager(conf.Auth.Key)
-	// if err != nil {
-	// 	log.Fatalf("failed to initialize token manager: %s", err.Error())
-	// }
-	// hasher := hasher.NewSHA256Hasher(10)
-
-	// keycloak := auth.NewKeycloakClient(&auth.Deps{
-	// 	Url:       conf.Keycloak.Url,
-	// 	ClientId:  conf.Keycloak.ClientId,
-	// 	Realm:     conf.Keycloak.Realm,
-	// 	AdminName: conf.Keycloak.Root,
-	// 	AdminPass: conf.Keycloak.RootPass,
-	// })
-
-	// if err := migrate.Migrate(db.DB); err != nil {
-	// 	log.Fatalf("failed to migrate: %s", err.Error())
-	// }
+	if err := postgres.Migrate(db, "migrations"); err != nil {
+		log.Fatalf("failed to migrate: %s", err.Error())
+	}
 
 	//* Services, Repos & API Handlers
-	// repos := repository.NewRepository(db, memDB)
+	repos := repository.NewRepositories(db)
 
-	services := services.NewServices(&services.Deps{})
+	services := services.NewServices(&services.Deps{Repos: repos})
 	handlers := transport.NewHandler(services)
 
 	//* HTTP Server
