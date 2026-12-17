@@ -4,21 +4,21 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Alexander272/generate_signature/backend/internal/config"
+	"github.com/Alexander272/SignaBlock/backend/internal/config"
 )
 
 type Server struct {
 	httpServer *http.Server
 }
 
-func NewServer(conf *config.HttpConfig, handler http.Handler) *Server {
+func NewServer(conf *config.Config, handler http.Handler) *Server {
 	return &Server{
 		httpServer: &http.Server{
-			Addr:           ":" + conf.Port,
+			Addr:           ":" + conf.Http.Port,
 			Handler:        handler,
-			ReadTimeout:    conf.ReadTimeout,
-			WriteTimeout:   conf.WriteTimeout,
-			MaxHeaderBytes: conf.MaxHeaderMegabytes << 20,
+			ReadTimeout:    conf.Http.ReadTimeout,
+			WriteTimeout:   conf.Http.WriteTimeout,
+			MaxHeaderBytes: conf.Http.MaxHeaderMegabytes << 20,
 		},
 	}
 }

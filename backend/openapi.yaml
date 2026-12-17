@@ -1,0 +1,1232 @@
+openapi: 3.0.3
+info:
+    title: SignaBlock API
+    description: |
+        API сервиса SignaBlock — конструктор email-подписей с массовой генерацией.
+
+        ## Аутентификация
+        Все эндпоинты `/api/**` требуют JWT-токен в заголовке `Authorization: Bearer <token>`.
+        Эндпоинт `/healthz` доступен без аутентификации.
+
+        ## Ошибки
+        Все ошибки возвращаются в едином формате:
+        ```json
+        {
+          "error": {
+            "code": "validation_error",
+            "message": "Описание ошибки",
+            "details": {}
+          }
+        }
+        ```
+
+        ## Лимиты (MVP)
+        - Размер CSV: ≤ 10 МБ
+        - Строк в CSV: ≤ 10 000
+        - Размер raw-HTML: ≤ 100 КБ
+        - TTL экспорта: 7 дней
+    version: 1.0.0
+    contact:
+        name: SignaBlock Team
+
+servers:
+    - url: http://localhost:8080
+      description: Development
+    - url: https://api.signablock.com
+      description: Production
+
+security:
+    - BearerAuth: []
+
+tags:
+    - name: Health
+      description: Проверка работоспособности
+    - name: Presets
+      description: Библиотека готовых блоков (пресетов)
+    - name: Templates
+      description: Шаблоны подписей
+    - name: Render
+      description: Рендер и превью подписей
+    - name: Generations
+      description: Задачи массовой генерации
+    - name: Exports
+      description: Экспорт результатов генерации
+    - name: RawImport
+      description: Импорт готового HTML
+    - name: Uploads
+      description: Загрузка файлов
+
+paths:
+    # ==========================================
+    # Health
+    # ==========================================
+    /healthz:
+        get:
+            tags: [Health]
+            summary: Healthcheck
+            security: []
+            responses:
+                '200':
+                    description: Сервис работает
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    status:
+                                        type: string
+                                        example: ok
+                                    version:
+                                        type: string
+                                        example: 1.0.0
+
+    # ==========================================
+    # Presets
+    # ==========================================
+    /api/presets:
+        get:
+            tags: [Presets]
+            summary: Список пресетов
+            parameters:
+                - $ref: '#/components/parameters/CategoryFilter'
+                - $ref: '#/components/parameters/SearchQuery'
+                - $ref: '#/components/parameters/Page'
+                - $ref: '#/components/parameters/PerPage'
+            responses:
+                '200':
+                    description: Список пресетов
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/PresetSummary'
+                                    meta:
+                                        $ref: '#/components/schemas/PaginationMeta'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+    /api/presets/{id}:
+        get:
+            tags: [Presets]
+            summary: Детали пресета
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '200':
+                    description: Полная структура пресета
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Preset'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    # ==========================================
+    # Templates
+    # ==========================================
+    /api/templates:
+        get:
+            tags: [Templates]
+            summary: Список шаблонов
+            parameters:
+                - $ref: '#/components/parameters/Page'
+                - $ref: '#/components/parameters/PerPage'
+            responses:
+                '200':
+                    description: Список шаблонов
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/TemplateSummary'
+                                    meta:
+                                        $ref: '#/components/schemas/PaginationMeta'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+        post:
+            tags: [Templates]
+            summary: Создать шаблон
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/TemplateCreate'
+            responses:
+                '201':
+                    description: Шаблон создан
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Template'
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+    /api/templates/{id}:
+        get:
+            tags: [Templates]
+            summary: Детали шаблона
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '200':
+                    description: Полная структура шаблона
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Template'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+        patch:
+            tags: [Templates]
+            summary: Обновить шаблон
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/TemplateUpdate'
+            responses:
+                '200':
+                    description: Шаблон обновлён
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Template'
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+        delete:
+            tags: [Templates]
+            summary: Удалить шаблон
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '204':
+                    description: Шаблон удалён
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    # ==========================================
+    # Render
+    # ==========================================
+    /api/templates/{id}/render:
+        post:
+            tags: [Render]
+            summary: Рендер превью шаблона
+            description: Рендерит HTML подписи с подставленными переменными для предпросмотра.
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [variables]
+                            properties:
+                                variables:
+                                    type: object
+                                    additionalProperties:
+                                        type: string
+                                    description: Значения переменных для подстановки
+                                    example:
+                                        first_name: Александр
+                                        last_name: Мартынов
+                                        phone: '+7 (342) 270-05-99'
+                                        email: martynov@sealur.ru
+                                client:
+                                    type: string
+                                    enum: [gmail, outlook, apple]
+                                    description: Целевой почтовый клиент (влияет на рендер)
+                                    default: gmail
+            responses:
+                '200':
+                    description: Срендеренный HTML
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    html:
+                                        type: string
+                                        description: Готовый email-safe HTML
+                                    warnings:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/RenderWarning'
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    # ==========================================
+    # Generations
+    # ==========================================
+    /api/generations:
+        get:
+            tags: [Generations]
+            summary: Список задач генерации
+            parameters:
+                - $ref: '#/components/parameters/Page'
+                - $ref: '#/components/parameters/PerPage'
+            responses:
+                '200':
+                    description: Список задач
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/GenerationSummary'
+                                    meta:
+                                        $ref: '#/components/schemas/PaginationMeta'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+        post:
+            tags: [Generations]
+            summary: Создать задачу генерации
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GenerationCreate'
+            responses:
+                '201':
+                    description: Задача создана
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Generation'
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{id}:
+        get:
+            tags: [Generations]
+            summary: Детали задачи генерации
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '200':
+                    description: Полная структура задачи
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Generation'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+        patch:
+            tags: [Generations]
+            summary: Обновить задачу генерации
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GenerationUpdate'
+            responses:
+                '200':
+                    description: Задача обновлена
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Generation'
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+        delete:
+            tags: [Generations]
+            summary: Удалить задачу генерации
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '204':
+                    description: Задача удалена
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{id}/duplicate:
+        post:
+            tags: [Generations]
+            summary: Дублировать задачу
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '201':
+                    description: Копия задачи создана
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Generation'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{id}/preview:
+        post:
+            tags: [Generations]
+            summary: Предпросмотр сгенерированных подписей
+            description: Рендерит подписи для каждой строки данных с валидацией.
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+                - $ref: '#/components/parameters/Page'
+                - $ref: '#/components/parameters/PerPage'
+            responses:
+                '200':
+                    description: Сетка превью подписей
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/PreviewItem'
+                                    meta:
+                                        $ref: '#/components/schemas/PaginationMeta'
+                                    validation:
+                                        $ref: '#/components/schemas/ValidationReport'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{id}/regenerate:
+        post:
+            tags: [Generations]
+            summary: Перегенерировать задачу
+            description: |
+                Запускает генерацию заново. Можно передать новый CSV.
+                Если шаблон изменился с момента создания задачи — возвращается предупреждение.
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            properties:
+                                raw_data:
+                                    $ref: '#/components/schemas/RawData'
+                                    description: Опционально — новый набор данных
+            responses:
+                '202':
+                    description: Генерация запущена
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    export_id:
+                                        type: string
+                                        format: uuid
+                                    status:
+                                        type: string
+                                        example: processing
+                                    template_changed:
+                                        type: boolean
+                                        description: true если шаблон изменился с момента создания задачи
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    $ref: '#/components/responses/TemplateChanged'
+
+    # ==========================================
+    # Exports
+    # ==========================================
+    /api/generations/{id}/export:
+        post:
+            tags: [Exports]
+            summary: Запустить экспорт
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [export_type]
+                            properties:
+                                export_type:
+                                    type: string
+                                    enum: [html_zip]
+                                    description: Формат экспорта (в MVP только html_zip)
+            responses:
+                '202':
+                    description: Экспорт запущен
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    export_id:
+                                        type: string
+                                        format: uuid
+                                    status:
+                                        type: string
+                                        example: processing
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{id}/exports:
+        get:
+            tags: [Exports]
+            summary: Список экспортов задачи
+            parameters:
+                - $ref: '#/components/parameters/IdPath'
+            responses:
+                '200':
+                    description: Список экспортов
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Export'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{generation_id}/exports/{export_id}:
+        get:
+            tags: [Exports]
+            summary: Детали экспорта
+            parameters:
+                - name: generation_id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+                - name: export_id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                '200':
+                    description: Метаданные экспорта
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Export'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
+    /api/generations/{generation_id}/exports/{export_id}/download:
+        get:
+            tags: [Exports]
+            summary: Скачать файл экспорта
+            parameters:
+                - name: generation_id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+                - name: export_id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                '200':
+                    description: Бинарное содержимое файла
+                    content:
+                        application/zip:
+                            schema:
+                                type: string
+                                format: binary
+                '302':
+                    description: Redirect на URL файла (S3)
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '410':
+                    description: Файл истёк (TTL)
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ErrorResponse'
+
+    # ==========================================
+    # Raw Import
+    # ==========================================
+    /api/raw-import/parse:
+        post:
+            tags: [RawImport]
+            summary: Разобрать вставленный HTML
+            description: |
+                Принимает raw-HTML, санитизирует его (удаляет script, on*, javascript:),
+                находит переменные {{var}} и возвращает очищенный HTML.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [html]
+                            properties:
+                                html:
+                                    type: string
+                                    description: Вставленный HTML-код подписи
+                                    maxLength: 102400
+            responses:
+                '200':
+                    description: Результат разбора
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    sanitized_html:
+                                        type: string
+                                        description: Очищенный HTML
+                                    detected_variables:
+                                        type: array
+                                        items:
+                                            type: string
+                                        description: Найденные переменные {{var}}
+                                        example: [first_name, phone, email]
+                                    warnings:
+                                        type: array
+                                        items:
+                                            type: object
+                                            properties:
+                                                type:
+                                                    type: string
+                                                    example: script_removed
+                                                count:
+                                                    type: integer
+                                                    example: 1
+                '400':
+                    $ref: '#/components/responses/ValidationError'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+    # ==========================================
+    # Uploads
+    # ==========================================
+    /api/uploads/csv:
+        post:
+            tags: [Uploads]
+            summary: Загрузить CSV/XLSX файл
+            description: Парсит файл и возвращает заголовки, количество строк и превью.
+            requestBody:
+                required: true
+                content:
+                    multipart/form-data:
+                        schema:
+                            type: object
+                            required: [file]
+                            properties:
+                                file:
+                                    type: string
+                                    format: binary
+                                    description: CSV или XLSX файл (≤ 10 МБ)
+            responses:
+                '200':
+                    description: Результат парсинга
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    headers:
+                                        type: array
+                                        items:
+                                            type: string
+                                        example: [Имя, Фамилия, Телефон, Email]
+                                    rows_count:
+                                        type: integer
+                                        example: 150
+                                    preview_rows:
+                                        type: array
+                                        items:
+                                            type: array
+                                            items:
+                                                type: string
+                                        example:
+                                            - [Александр, Мартынов, '+7 (342) 270-05-99', martynov@sealur.ru]
+                                            - [Иван, Смирнов, '+7 (495) 123-45-67', i.smirnov@acme.com]
+                '400':
+                    $ref: '#/components/responses/InvalidFile'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+# ============================================
+# Components
+# ============================================
+components:
+    securitySchemes:
+        BearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+
+    parameters:
+        IdPath:
+            name: id
+            in: path
+            required: true
+            schema:
+                type: string
+                format: uuid
+        Page:
+            name: page
+            in: query
+            schema:
+                type: integer
+                minimum: 1
+                default: 1
+        PerPage:
+            name: per_page
+            in: query
+            schema:
+                type: integer
+                minimum: 1
+                maximum: 100
+                default: 50
+        CategoryFilter:
+            name: category
+            in: query
+            schema:
+                type: string
+            description: Фильтр по категории пресета
+        SearchQuery:
+            name: q
+            in: query
+            schema:
+                type: string
+            description: Поиск по названию
+
+    responses:
+        Unauthorized:
+            description: Нет или невалидный токен
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ErrorResponse'
+                    example:
+                        error:
+                            code: unauthorized
+                            message: Invalid or missing token
+        NotFound:
+            description: Ресурс не найден
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ErrorResponse'
+                    example:
+                        error:
+                            code: not_found
+                            message: Resource not found
+        ValidationError:
+            description: Ошибка валидации
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ErrorResponse'
+                    example:
+                        error:
+                            code: validation_error
+                            message: Invalid request body
+                            details:
+                                fields:
+                                    name: required field is missing
+        TemplateChanged:
+            description: Шаблон изменился с момента создания задачи
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ErrorResponse'
+                    example:
+                        error:
+                            code: template_changed
+                            message: Template has been updated since this generation was created
+        InvalidFile:
+            description: Невалидный файл
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ErrorResponse'
+                    example:
+                        error:
+                            code: invalid_csv
+                            message: Unable to parse file. Check encoding and format.
+
+    schemas:
+        # ---------- Error ----------
+        ErrorResponse:
+            type: object
+            properties:
+                error:
+                    type: object
+                    properties:
+                        code:
+                            type: string
+                        message:
+                            type: string
+                        details:
+                            type: object
+
+        # ---------- Pagination ----------
+        PaginationMeta:
+            type: object
+            properties:
+                total:
+                    type: integer
+                page:
+                    type: integer
+                per_page:
+                    type: integer
+
+        # ---------- Presets ----------
+        PresetSummary:
+            type: object
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                category:
+                    type: string
+                layout:
+                    type: string
+                    enum: [vertical, horizontal, columns]
+                is_builtin:
+                    type: boolean
+                preview_html:
+                    type: string
+                    description: Миниатюра для каталога
+                variables_used:
+                    type: array
+                    items:
+                        type: string
+
+        Preset:
+            allOf:
+                - $ref: '#/components/schemas/PresetSummary'
+                - type: object
+                  properties:
+                      structure:
+                          type: object
+                          description: Структура блока (атомы, ячейки, стили)
+                      html_artifact:
+                          type: string
+                          description: HTML-артефакт из MJML (build-time)
+                      condition:
+                          $ref: '#/components/schemas/Condition'
+                      created_at:
+                          type: string
+                          format: date-time
+                      updated_at:
+                          type: string
+                          format: date-time
+
+        # ---------- Templates ----------
+        TemplateSummary:
+            type: object
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                description:
+                    type: string
+                blocks_count:
+                    type: integer
+                updated_at:
+                    type: string
+                    format: date-time
+
+        TemplateCreate:
+            type: object
+            required: [name, blocks_usage, personal_variables_schema]
+            properties:
+                name:
+                    type: string
+                    maxLength: 255
+                description:
+                    type: string
+                blocks_usage:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BlockUsage'
+                global_variables:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/GlobalVariable'
+                personal_variables_schema:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonalVariableDef'
+                global_styles:
+                    type: object
+                    description: Глобальные стили (fontFamily, fontSize, baseColor)
+
+        TemplateUpdate:
+            type: object
+            properties:
+                name:
+                    type: string
+                    maxLength: 255
+                description:
+                    type: string
+                blocks_usage:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/BlockUsage'
+                global_variables:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/GlobalVariable'
+                personal_variables_schema:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonalVariableDef'
+                global_styles:
+                    type: object
+
+        Template:
+            allOf:
+                - $ref: '#/components/schemas/TemplateCreate'
+                - type: object
+                  properties:
+                      id:
+                          type: string
+                          format: uuid
+                      created_at:
+                          type: string
+                          format: date-time
+                      updated_at:
+                          type: string
+                          format: date-time
+
+        BlockUsage:
+            type: object
+            required: [block_id]
+            properties:
+                block_id:
+                    type: string
+                    format: uuid
+                overrides:
+                    type: object
+                    description: Локальные переопределения стилей/настроек блока
+                condition:
+                    $ref: '#/components/schemas/Condition'
+
+        GlobalVariable:
+            type: object
+            required: [type, value]
+            properties:
+                type:
+                    $ref: '#/components/schemas/VariableType'
+                value:
+                    type: string
+                label:
+                    type: string
+
+        PersonalVariableDef:
+            type: object
+            required: [key, type]
+            properties:
+                key:
+                    type: string
+                    pattern: '^[a-z_][a-z0-9_]*$'
+                type:
+                    $ref: '#/components/schemas/VariableType'
+                label:
+                    type: string
+                required:
+                    type: boolean
+                    default: false
+                default:
+                    type: string
+                fallback:
+                    type: string
+                    enum: [hide, empty, placeholder]
+                    default: hide
+                placeholder:
+                    type: string
+                    description: Значение заглушки (если fallback=placeholder)
+
+        VariableType:
+            type: string
+            enum: [text, email, phone, url, image_url, boolean, html]
+
+        Condition:
+            type: object
+            properties:
+                variable:
+                    type: string
+                operator:
+                    type: string
+                    enum: [not_empty, equals, not_equals]
+                value:
+                    description: Ожидаемое значение (для equals/not_equals)
+
+        # ---------- Generations ----------
+        GenerationSummary:
+            type: object
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                name:
+                    type: string
+                template_id:
+                    type: string
+                    format: uuid
+                template_name:
+                    type: string
+                status:
+                    $ref: '#/components/schemas/GenerationStatus'
+                rows_count:
+                    type: integer
+                last_generated_at:
+                    type: string
+                    format: date-time
+                created_at:
+                    type: string
+                    format: date-time
+
+        GenerationCreate:
+            type: object
+            required: [name, template_id, raw_data, mapping]
+            properties:
+                name:
+                    type: string
+                    maxLength: 255
+                template_id:
+                    type: string
+                    format: uuid
+                raw_data:
+                    $ref: '#/components/schemas/RawData'
+                mapping:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 'Сопоставление: переменная → колонка CSV'
+                    example:
+                        first_name: Имя
+                        last_name: Фамилия
+                        phone: Телефон
+                global_overrides:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: Переопределение глобальных переменных
+
+        GenerationUpdate:
+            type: object
+            properties:
+                name:
+                    type: string
+                    maxLength: 255
+                raw_data:
+                    $ref: '#/components/schemas/RawData'
+                mapping:
+                    type: object
+                    additionalProperties:
+                        type: string
+                global_overrides:
+                    type: object
+                    additionalProperties:
+                        type: string
+
+        Generation:
+            allOf:
+                - $ref: '#/components/schemas/GenerationCreate'
+                - type: object
+                  properties:
+                      id:
+                          type: string
+                          format: uuid
+                      status:
+                          $ref: '#/components/schemas/GenerationStatus'
+                      rows_count:
+                          type: integer
+                      last_generated_at:
+                          type: string
+                          format: date-time
+                      last_template_updated_at:
+                          type: string
+                          format: date-time
+                      created_at:
+                          type: string
+                          format: date-time
+                      updated_at:
+                          type: string
+                          format: date-time
+
+        GenerationStatus:
+            type: string
+            enum: [draft, generating, completed, failed]
+
+        RawData:
+            type: object
+            required: [headers, rows]
+            properties:
+                headers:
+                    type: array
+                    items:
+                        type: string
+                    example: [Имя, Фамилия, Телефон]
+                rows:
+                    type: array
+                    items:
+                        type: array
+                        items:
+                            type: string
+                    example:
+                        - [Александр, Мартынов, '+7 (342) 270-05-99']
+
+        # ---------- Preview ----------
+        PreviewItem:
+            type: object
+            properties:
+                row_index:
+                    type: integer
+                html:
+                    type: string
+                warnings:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RenderWarning'
+
+        RenderWarning:
+            type: object
+            properties:
+                variable:
+                    type: string
+                type:
+                    type: string
+                    enum: [empty, invalid_format, fallback_used]
+                message:
+                    type: string
+
+        ValidationReport:
+            type: object
+            properties:
+                total_rows:
+                    type: integer
+                valid_rows:
+                    type: integer
+                errors:
+                    type: array
+                    items:
+                        type: object
+                        properties:
+                            row:
+                                type: integer
+                            variable:
+                                type: string
+                            error:
+                                type: string
+                                enum: [invalid_email, invalid_phone, invalid_url, empty_required]
+
+        # ---------- Exports ----------
+        Export:
+            type: object
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                export_type:
+                    type: string
+                    enum: [html_zip]
+                file_path:
+                    type: string
+                file_size:
+                    type: integer
+                    format: int64
+                files_count:
+                    type: integer
+                status:
+                    type: string
+                    enum: [pending, processing, completed, failed]
+                error_log:
+                    type: array
+                    items:
+                        type: object
+                        properties:
+                            row:
+                                type: integer
+                            error:
+                                type: string
+                            variable:
+                                type: string
+                expires_at:
+                    type: string
+                    format: date-time
+                created_at:
+                    type: string
+                    format: date-time
