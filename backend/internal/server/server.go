@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Alexander272/SignaBlock/backend/internal/config"
+	"github.com/Alexander272/generate_signature/backend/internal/config"
 )
 
 type Server struct {
