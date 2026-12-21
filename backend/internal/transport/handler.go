@@ -14,7 +14,7 @@ import (
 	"github.com/Alexander272/generate_signature/backend/internal/config"
 	"github.com/Alexander272/generate_signature/backend/internal/models/response"
 	"github.com/Alexander272/generate_signature/backend/internal/services"
-	"github.com/Alexander272/generate_signature/backend/internal/transport/http/handlers"
+	httpV1 "github.com/Alexander272/generate_signature/backend/internal/transport/http/v1"
 	"github.com/Alexander272/generate_signature/backend/pkg/accept_encoding"
 	"github.com/Alexander272/generate_signature/backend/pkg/limiter"
 	"github.com/Alexander272/generate_signature/backend/pkg/logger"
@@ -132,7 +132,7 @@ func (h *Handler) ErrorHandler(c *gin.Context, origErr any) {
 
 func (h *Handler) initAPI(router *gin.Engine, conf *config.Config) {
 	// mw := middleware.NewMiddleware(h.services, &conf.Auth, h.keycloak)
-	handler := handlers.NewHandler(&handlers.Deps{Services: h.services, Conf: conf})
+	handler := httpV1.NewHandler(httpV1.Deps{Services: h.services, Conf: conf})
 
 	api := router.Group("/api")
 	api.Use(limiter.Limit(conf.ApiLimiter.RPS, conf.ApiLimiter.Burst, conf.ApiLimiter.TTL))

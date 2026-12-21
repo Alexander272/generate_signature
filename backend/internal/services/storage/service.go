@@ -4,11 +4,17 @@
 package storage
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 )
+
+// ErrInvalidKey — ключ не проходит валидацию (пустой, недопустимые символы,
+// выход за пределы папки). Выделяется, чтобы вызывающий мог отличить
+// клиентскую ошибку (400) от сбоя файловой системы (500).
+var ErrInvalidKey = errors.New("некорректный ключ подписи")
 
 // Service пишет и читает HTML-подписи в одной папке.
 // Ключ — безопасное имя файла без расширения: только [A-Za-z0-9._-],
@@ -101,24 +107,24 @@ func (s *Service) Delete(key string) error {
 
 func (s *Service) pathFor(key string) (string, error) {
 	if strings.TrimSpace(key) == "" {
-		return "", fmt.Errorf("storage: пустой ключ")
+		return "", fmt.Errorf("%w: пустой ключ", ErrInvalidKey)
 	}
 	for _, r := range key {
 		ok := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
 			r == '.' || r == '_' || r == '-'
 		if !ok {
-			return "", fmt.Errorf("storage: недопустимый символ в ключе %q", key)
+			return "", fmt.Errorf("%w: недопустимый символ в ключе %q", ErrInvalidKey, key)
 		}
 	}
 	if strings.Contains(key, "..") {
-		return "", fmt.Errorf("storage: недопустимый ключ %q", key)
+		return "", fmt.Errorf("%w: недопустимый ключ %q", ErrInvalidKey, key)
 	}
 
 	path := filepath.Join(s.dir, key+".html")
 	// Страховка поверх проверки символов: путь обязан остаться в папке.
 	rel, err := filepath.Rel(s.dir, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("storage: ключ %q выходит за пределы папки", key)
+		return "", fmt.Errorf("%w: ключ %q выходит за пределы папки", ErrInvalidKey, key)
 	}
 	return path, nil
 }
