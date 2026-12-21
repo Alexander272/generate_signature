@@ -35,6 +35,14 @@ RUN apk add --no-cache tzdata && \
 COPY --from=builder /build/configs/ /configs/
 COPY --from=builder /build/main /bin/main
 
+# Рабочая папка и хранилище сгенерированных подписей: appuser должен
+# смочь создать/писать uploads, а конфиг читается по абсолютному пути.
+WORKDIR /app
+RUN mkdir -p /app/uploads && chown -R appuser:appgroup /app
+
+ENV CONFIG_PATH=/configs/config.yaml \
+    UPLOAD_DIR=/app/uploads
+
 # Безопасность и документация
 USER appuser
 EXPOSE 9000

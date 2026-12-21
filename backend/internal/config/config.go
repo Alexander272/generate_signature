@@ -55,12 +55,12 @@ type (
 	}
 
 	PostgresConfig struct {
-		Host     string `yaml:"host" env:"POSTGRES_HOST"`
-		Port     string `yaml:"port" env:"POSTGRES_PORT"`
-		Username string `yaml:"username" env:"POSTGRES_NAME"`
+		Host     string `yaml:"host" env:"POSTGRES_HOST" env-default:"localhost"`
+		Port     string `yaml:"port" env:"POSTGRES_PORT" env-default:"5432"`
+		Username string `yaml:"username" env:"POSTGRES_NAME" env-default:"postgres"`
 		Password string `env:"POSTGRES_PASSWORD"`
-		DbName   string `yaml:"db_name" env:"POSTGRES_DB"`
-		SSLMode  string `yaml:"ssl_mode" env:"POSTGRES_SSL"`
+		DbName   string `yaml:"db_name" env:"POSTGRES_DB" env-default:"generate_signature"`
+		SSLMode  string `yaml:"ssl_mode" env:"POSTGRES_SSL" env-default:"disable"`
 	}
 
 	AuthConfig struct {

@@ -31,7 +31,7 @@ func NewHandler(deps *Deps) *Handler {
 }
 
 func (h *Handler) Init(group *gin.RouterGroup) {
-	v1 := group.Group("/v1")
+	_ = group.Group("/v1") // доменные роуты появятся здесь; группа пока пустая
 
 	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
 		err := v.RegisterValidation("enum", models.UniversalEnumValidator)

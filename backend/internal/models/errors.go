@@ -75,6 +75,9 @@ var (
 	// 409 Conflict (шаблоны чек-листов)
 	ErrTemplateNameExists = NewDomainError(errors.New("checklist template with this title already exists"), http.StatusConflict, "CL001", "Шаблон с таким названием уже существует")
 
+	// 409 Conflict (шаблоны подписей)
+	ErrSignatureTemplateNameExists = NewDomainError(errors.New("signature template with this name already exists"), http.StatusConflict, "SG001", "Шаблон с таким названием уже существует")
+
 	// 409 Conflict (удаление справочников)
 	ErrGroupHasOpenTickets    = NewDomainError(errors.New("group has open tickets"), http.StatusConflict, "GR001", "Нельзя удалить группу, пока в ней есть незакрытые заявки")
 	ErrCategoryHasOpenTickets = NewDomainError(errors.New("category has open tickets"), http.StatusConflict, "CT001", "Нельзя удалить категорию, пока в ней есть незакрытые заявки")

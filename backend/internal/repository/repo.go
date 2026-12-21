@@ -17,12 +17,16 @@ type Transaction interface {
 
 type Repository struct {
 	Transaction
+	Template      postgres.Template
+	SignatureData postgres.SignatureData
 }
 
 func NewRepository(pool *pgxpool.Pool, conf config.AuthConfig) *Repository {
 	transaction := postgres.NewTransactionRepo(pool)
 
 	return &Repository{
-		Transaction: transaction,
+		Transaction:   transaction,
+		Template:      postgres.NewTemplateRepo(pool, transaction),
+		SignatureData: postgres.NewSignatureDataRepo(pool, transaction),
 	}
 }

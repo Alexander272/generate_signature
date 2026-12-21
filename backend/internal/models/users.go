@@ -35,7 +35,6 @@ type User struct {
 	UpdatedAt    time.Time  `json:"updatedAt" db:"updated_at"`
 
 	Permissions  map[string][]string          `json:"permissions"`
-	Realms       []*UserRealm                 `json:"realms,omitempty"`
 	Capabilities map[string]*UserCapabilities `json:"capabilities"`
 
 	AccessToken  string `json:"token"`
@@ -132,8 +131,6 @@ type UserData struct {
 	InternalNumber         string     `json:"internalNumber" db:"internal_number"`
 	Source                 UserSource `json:"source" db:"source"`
 	CreatedAt              time.Time  `json:"createdAt" db:"created_at"`
-
-	Realms []*UserRealm `json:"realms,omitempty"`
 }
 
 type UserDataDTO struct {
@@ -151,7 +148,6 @@ type UserDataDTO struct {
 	// нормализуется в 'keycloak' (см. postgres.userRepo.CreateSeveral).
 	Source UserSource `json:"source" db:"source"`
 	Actor  *Actor
-	Realms []*UserRealmDTO `json:"realms"`
 }
 
 type UpdateAccountDTO struct {
@@ -160,7 +156,6 @@ type UpdateAccountDTO struct {
 	MattermostID   *string   `json:"mattermostId"`
 	InternalNumber string    `json:"internalNumber"`
 	Actor          *Actor
-	Realms         []*UserRealmDTO `json:"realms,omitempty"`
 	// RealmID — realm запроса (заголовок realm), выставляется хендлером из контекста.
 	// Привязки ролей в dto.Realms допустимы только внутри этого realm: защита от
 	// кросс-реалмовой эскалации (users:write проверяется Casbin по домену запроса).

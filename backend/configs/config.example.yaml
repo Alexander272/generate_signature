@@ -1,0 +1,25 @@
+# Конфигурация приложения подписей. Секреты — только через env
+# (POSTGRES_PASSWORD), в файле их нет.
+log_level: debug
+log_source: false
+
+http:
+    port: 9000
+    # Подсети прокси, которым доверяем X-Forwarded-For. Пусто (по умолчанию) —
+    # не доверять никому: ClientIP будет адресом подключения.
+    trusted_proxies: []
+
+postgres:
+    host: localhost        # env POSTGRES_HOST
+    port: 5432             # env POSTGRES_PORT
+    username: postgres     # env POSTGRES_NAME
+    db_name: generate_signature # env POSTGRES_DB
+    ssl_mode: disable      # env POSTGRES_SSL
+    # пароль: только env POSTGRES_PASSWORD
+
+file_server:
+    upload_dir: ./uploads      # env UPLOAD_DIR — папка сгенерированных подписей
+    max_size: 10485760         # env UPLOAD_MAX_SIZE, байт
+
+# Авторизация (Auth/Keycloak), Redis и Casbin в конфиге кода пока лежат
+# про запас и в запуск не подключаются — секций для них здесь сознательно нет.
