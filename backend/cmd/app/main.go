@@ -30,6 +30,16 @@ func main() {
 }
 
 func run() error {
+	// Dev-секреты лежат в .env рядом с рабочей папкой; реальные env
+	// имеют приоритет. В контейнере файла нет — и не нужно, всё снаружи.
+	dotenvPath := os.Getenv("DOTENV_PATH")
+	if dotenvPath == "" {
+		dotenvPath = ".env"
+	}
+	if err := config.LoadDotEnv(dotenvPath); err != nil {
+		return fmt.Errorf("load dotenv %s: %w", dotenvPath, err)
+	}
+
 	// В контейнере конфиг лежит в /configs (рабочая папка образа — корень),
 	// локально — backend/configs; относительный путь работает в обоих.
 	cfgPath := os.Getenv("CONFIG_PATH")
