@@ -14,7 +14,7 @@ interface ILoaderProps extends Pick<CircularProgressProps, 'size' | 'thickness'>
 
 export const Loader: FC<ILoaderProps> = ({ size = 60, thickness = 5, text = 'Загрузка...' }) => {
 	return (
-		<Box display='flex' flexDirection='column' alignItems='center' rowGap={1}>
+		<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', rowGap: 1 }}>
 			<Box sx={{ position: 'relative' }}>
 				<CircularProgress
 					variant='determinate'

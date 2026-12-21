@@ -2,11 +2,9 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit'
 import { setupListeners } from '@reduxjs/toolkit/query'
 
 import { apiSlice } from './apiSlice'
-import { constructorPath, constructorReducer } from '@/features/constructor/constructorSlice'
 
 const rootReducer = combineReducers({
 	[apiSlice.reducerPath]: apiSlice.reducer,
-	[constructorPath]: constructorReducer,
 })
 
 export const store = configureStore({

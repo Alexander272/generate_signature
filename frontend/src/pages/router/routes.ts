@@ -1,6 +1,7 @@
 export const AppRoutes = Object.freeze({
-	Dashboard: '/' as const,
-	Constructor: '/editor' as const,
+	Home: '/' as const,
+	Templates: '/templates' as const,
+	Constructor: '/constructor' as const,
 	Generator: '/generator' as const,
-	Automations: '/automations' as const,
+	Signatures: '/signatures' as const,
 })
