@@ -2,6 +2,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { Layout } from '@/components/Layout/Layout'
 import { Home } from '@/pages/home/HomeLazy'
+import { Templates } from '@/pages/templates/TemplatesLazy'
 import { NotFound } from '@/pages/notFound/NotFoundLazy'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { AppRoutes } from './routes'
@@ -14,12 +15,7 @@ const config: RouteObject[] = [
 			{ index: true, element: <Home /> },
 			{
 				path: AppRoutes.Templates.slice(1),
-				element: (
-					<PlaceholderPage
-						title='Шаблоны'
-						description='Сохранённые шаблоны подписей: список, создание, редактирование и активация.'
-					/>
-				),
+				element: <Templates />,
 			},
 			{
 				path: AppRoutes.Constructor.slice(1),
