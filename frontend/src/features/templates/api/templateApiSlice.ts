@@ -2,7 +2,8 @@ import type { FetchBaseQueryError } from '@reduxjs/toolkit/query'
 
 import { apiSlice } from '@/app/apiSlice'
 import { HttpCodes } from '@/constants/httpCodes'
-import type { Template, TemplateInput } from '../types/template'
+import type { Template, TemplateBlock, TemplateInput } from '../types/template'
+import type { BricksResponse } from '../types/brick'
 
 const templateApiSlice = apiSlice.injectEndpoints({
 	overrideExisting: false,
@@ -41,6 +42,34 @@ const templateApiSlice = apiSlice.injectEndpoints({
 			}),
 			invalidatesTags: ['Template'],
 		}),
+		getBricks: builder.query<{ data: BricksResponse }, void>({
+			query: () => '/v1/bricks',
+		}),
+		// Предпросмотр несохранённого набора блоков (конструктор).
+		previewBlocks: builder.mutation<
+			string,
+			{ blocks: TemplateBlock[]; values?: Record<string, unknown> }
+		>({
+			queryFn: async (dto, _api, _extra, baseQuery) => {
+				const result = await baseQuery({
+					url: '/v1/preview',
+					method: 'POST',
+					body: { blocks: dto.blocks, values: dto.values ?? {} },
+					responseHandler: response =>
+						response.status === HttpCodes.OK ? response.text() : response.json(),
+				})
+				if (result.error) return { error: result.error as FetchBaseQueryError }
+				return { data: result.data as string }
+			},
+		}),
+		// Разгруппировка готового блока в дерево кирпичиков.
+		ungroupBlock: builder.mutation<{ data: TemplateBlock }, TemplateBlock>({
+			query: block => ({
+				url: '/v1/ungroup',
+				method: 'POST',
+				body: { block },
+			}),
+		}),
 		// Рендер HTML текстом, не JSON: queryFn с responseHandler.
 		// Ошибки не тостим здесь — показ сообщения на стороне вызывающего.
 		renderTemplate: builder.mutation<
@@ -69,4 +98,7 @@ export const {
 	useUpdateTemplateMutation,
 	useDeleteTemplateMutation,
 	useRenderTemplateMutation,
+	useGetBricksQuery,
+	usePreviewBlocksMutation,
+	useUngroupBlockMutation,
 } = templateApiSlice

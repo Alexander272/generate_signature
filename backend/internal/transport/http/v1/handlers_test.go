@@ -440,3 +440,24 @@ func TestCSVImportBatchAndZip(t *testing.T) {
 		t.Errorf("first zip entry unexpected: %s", content)
 	}
 }
+
+func TestUngroupEndpoint(t *testing.T) {
+	engine := newTestEngine(t)
+
+	body := `{"block":{"instanceId":"id1","brick":"identityCard","enabled":true,"config":{"logoWidth":150}}}`
+	rec := do(t, engine, http.MethodPost, "/api/v1/ungroup", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ungroup: %d %s", rec.Code, rec.Body.String())
+	}
+	tree := decodeData[models.TemplateBlock](t, rec)
+	if tree.Brick != "twoColumns" || len(tree.Columns) != 2 {
+		t.Fatalf("ungrouped = %+v, want twoColumns with 2 columns", tree)
+	}
+
+	// Блок без пресета — 400.
+	rec = do(t, engine, http.MethodPost, "/api/v1/ungroup",
+		`{"block":{"instanceId":"x","brick":"numberedCard","enabled":true}}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ungroup non-preset: %d %s", rec.Code, rec.Body.String())
+	}
+}

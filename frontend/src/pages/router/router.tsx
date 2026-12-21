@@ -3,6 +3,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 import { Layout } from '@/components/Layout/Layout'
 import { Home } from '@/pages/home/HomeLazy'
 import { Templates } from '@/pages/templates/TemplatesLazy'
+import { Constructor } from '@/pages/constructor/ConstructorLazy'
 import { NotFound } from '@/pages/notFound/NotFoundLazy'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { AppRoutes } from './routes'
@@ -19,12 +20,7 @@ const config: RouteObject[] = [
 			},
 			{
 				path: AppRoutes.Constructor.slice(1),
-				element: (
-					<PlaceholderPage
-						title='Конструктор'
-						description='Сборка шаблонов из готовых блоков и кирпичиков с предпросмотром.'
-					/>
-				),
+				element: <Constructor />,
 			},
 			{
 				path: AppRoutes.Generator.slice(1),

@@ -49,6 +49,9 @@ func Register(api *gin.RouterGroup, service *templatesvc.Service, bld *builder.B
 
 	// Предпросмотр несохранённого шаблона (редактор, палитра кирпичиков).
 	api.POST("/preview", h.preview)
+
+	// Разгруппировка готового блока в дерево кирпичиков (редактор).
+	api.POST("/ungroup", h.ungroup)
 }
 
 type templateRequest struct {
@@ -183,6 +186,26 @@ func (h *Handlers) fields(c *gin.Context) {
 		Fields:          builder.TemplateFields(tpl.Blocks),
 		AvailableFields: builder.AvailableFieldSpecs(tpl.Blocks),
 	})
+}
+
+type ungroupRequest struct {
+	Block models.TemplateBlock `json:"block" binding:"required"`
+}
+
+// ungroup разворачивает готовый блок (например, identityCard) в дерево
+// кирпичиков для конструктора; блоки без пресета-дерева — 400.
+func (h *Handlers) ungroup(c *gin.Context) {
+	var req ungroupRequest
+	if err := utils.BindJSON(c, &req); err != nil {
+		utils.SendError(c, err)
+		return
+	}
+	tree, err := h.builder.Ungroup(req.Block)
+	if err != nil {
+		utils.SendFieldError(c, "block", err)
+		return
+	}
+	response.SendData(c, tree)
 }
 
 type previewRequest struct {
