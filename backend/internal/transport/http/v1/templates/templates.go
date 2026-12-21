@@ -1,12 +1,16 @@
 package templates
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/Alexander272/generate_signature/backend/internal/models"
 	"github.com/Alexander272/generate_signature/backend/internal/models/response"
 	"github.com/Alexander272/generate_signature/backend/internal/services/builder"
+	"github.com/Alexander272/generate_signature/backend/internal/services/generation"
+	signaturedatasvc "github.com/Alexander272/generate_signature/backend/internal/services/signaturedata"
 	"github.com/Alexander272/generate_signature/backend/internal/services/storage"
 	templatesvc "github.com/Alexander272/generate_signature/backend/internal/services/template"
 	"github.com/Alexander272/generate_signature/backend/internal/transport/http/utils"
@@ -15,17 +19,18 @@ import (
 )
 
 type Handlers struct {
-	service *templatesvc.Service
-	builder *builder.BuilderService
-	storage *storage.Service
+	service       *templatesvc.Service
+	builder       *builder.BuilderService
+	generation    *generation.Service
+	signatureData *signaturedatasvc.Service
 }
 
-func NewHandlers(service *templatesvc.Service, bld *builder.BuilderService, store *storage.Service) *Handlers {
-	return &Handlers{service: service, builder: bld, storage: store}
+func NewHandlers(service *templatesvc.Service, bld *builder.BuilderService, gen *generation.Service, data *signaturedatasvc.Service) *Handlers {
+	return &Handlers{service: service, builder: bld, generation: gen, signatureData: data}
 }
 
-func Register(api *gin.RouterGroup, service *templatesvc.Service, bld *builder.BuilderService, store *storage.Service) {
-	h := NewHandlers(service, bld, store)
+func Register(api *gin.RouterGroup, service *templatesvc.Service, bld *builder.BuilderService, gen *generation.Service, data *signaturedatasvc.Service) {
+	h := NewHandlers(service, bld, gen, data)
 
 	templates := api.Group("/templates")
 	{
@@ -37,6 +42,9 @@ func Register(api *gin.RouterGroup, service *templatesvc.Service, bld *builder.B
 		templates.GET("/:id/fields", h.fields)
 		templates.POST("/:id/render", h.render)
 		templates.POST("/:id/generate", h.generate)
+		templates.POST("/:id/generate-batch", h.generateBatch)
+		templates.POST("/:id/regenerate", h.regenerate)
+		templates.POST("/:id/import-csv", h.importCSV)
 	}
 
 	// Предпросмотр несохранённого шаблона (редактор, палитра кирпичиков).
@@ -251,18 +259,8 @@ func (h *Handlers) generate(c *gin.Context) {
 		return
 	}
 
-	tpl, err := h.service.GetByID(c.Request.Context(), id)
+	key, err := h.generation.GenerateOne(c.Request.Context(), id, req.Key, req.Values, nil)
 	if err != nil {
-		utils.SendError(c, err)
-		return
-	}
-
-	html, err := h.builder.Preview(models.DefaultTheme(), tpl.Blocks, req.Values)
-	if err != nil {
-		utils.SendError(c, err)
-		return
-	}
-	if err := h.storage.Save(req.Key, html); err != nil {
 		if errors.Is(err, storage.ErrInvalidKey) {
 			utils.SendFieldError(c, "key", err)
 			return
@@ -270,5 +268,185 @@ func (h *Handlers) generate(c *gin.Context) {
 		utils.SendError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, response.DataResponse[gin.H]{Data: gin.H{"key": req.Key}})
+	c.JSON(http.StatusOK, response.DataResponse[gin.H]{Data: gin.H{"key": key}})
+}
+
+func decodeMapping(raw string, out *[]generation.ColumnMapping) error {
+	if err := json.Unmarshal([]byte(raw), out); err != nil {
+		return fmt.Errorf("некорректный JSON в mapping: %w", err)
+	}
+	return nil
+}
+
+type generateBatchRequest struct {
+	// SignatureDataIDs — сохранённые наборы значений для генерации.
+	SignatureDataIDs []uuid.UUID `json:"signatureDataIds"`
+	// Rows — ad-hoc строки значений из UI-таблицы (без сохранения).
+	Rows []struct {
+		Values map[string]any `json:"values"`
+	} `json:"rows"`
+	// KeyField — поле, из которого выводится ключ файла (slug).
+	KeyField string `json:"keyField"`
+}
+
+// generateBatch генерирует подписи пачкой: по сохранённым наборам
+// (signatureDataIds) и/или ad-hoc строкам (rows). Ошибки по отдельным
+// строкам возвращаются в failed, не прерывая пачку.
+func (h *Handlers) generateBatch(c *gin.Context) {
+	id, ok := utils.ParseUUID(c, "id")
+	if !ok {
+		return
+	}
+	var req generateBatchRequest
+	if err := utils.BindJSON(c, &req); err != nil {
+		utils.SendError(c, err)
+		return
+	}
+	if len(req.SignatureDataIDs) == 0 && len(req.Rows) == 0 {
+		utils.SendFieldError(c, "rows", fmt.Errorf("не заданы строки: ни одной записи в signatureDataIds/rows"))
+		return
+	}
+
+	rows := []generation.Row{}
+	for _, row := range req.Rows {
+		rows = append(rows, generation.Row{Values: row.Values})
+	}
+
+	// ID загруженных записей собираем отдельно, чтобы отсутствующие не
+	// прерывали пачку.
+	batch := &generation.BatchResult{
+		TemplateID: id,
+		Generated:  []string{},
+		Failed:     []generation.Failure{},
+	}
+	savedRows := []generation.Row{}
+	for _, dataID := range req.SignatureDataIDs {
+		data, err := h.signatureData.GetByID(c.Request.Context(), dataID)
+		if err != nil {
+			batch.Failed = append(batch.Failed, generation.Failure{
+				Index:           len(rows) + len(savedRows),
+				SignatureDataID: &dataID,
+				Error:           err.Error(),
+			})
+			continue
+		}
+		savedRows = append(savedRows, generation.Row{Values: data.Values, SignatureDataID: &data.ID})
+	}
+
+	result, err := h.generation.GenerateBatch(c.Request.Context(), id, append(savedRows, rows...), req.KeyField)
+	if err != nil {
+		utils.SendError(c, err)
+		return
+	}
+	result.Failed = append(batch.Failed, result.Failed...)
+	response.SendData(c, *result)
+}
+
+// regenerate перегенерирует все подписи шаблона из реестра по
+// сохранённым значениям (после правки шаблона).
+func (h *Handlers) regenerate(c *gin.Context) {
+	id, ok := utils.ParseUUID(c, "id")
+	if !ok {
+		return
+	}
+	result, err := h.generation.RegenerateTemplate(c.Request.Context(), id)
+	if err != nil {
+		utils.SendError(c, err)
+		return
+	}
+	response.SendData(c, *result)
+}
+
+type importCSVFailure struct {
+	Index int    `json:"index"`
+	Error string `json:"error"`
+}
+
+type importCSVResponse struct {
+	Created    []models.SignatureData  `json:"created"`
+	Count      int                     `json:"count"`
+	Failed     []importCSVFailure      `json:"failed"`
+	Generation *generation.BatchResult `json:"generation,omitempty"`
+}
+
+const maxCSVSize = 10 << 20 // 10 МиБ
+
+// importCSV принимает multipart-файл CSV: строки сопоставляются полям
+// шаблона (formField "mapping" — JSON [{column,key}], без него — по
+// заголовкам) и сохраняются как SignatureData. При generate=1 следом
+// генерируются подписи по импортированным строкам.
+func (h *Handlers) importCSV(c *gin.Context) {
+	id, ok := utils.ParseUUID(c, "id")
+	if !ok {
+		return
+	}
+	tpl, err := h.service.GetByID(c.Request.Context(), id)
+	if err != nil {
+		utils.SendError(c, err)
+		return
+	}
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		utils.SendFieldError(c, "file", err)
+		return
+	}
+	if fileHeader.Size > maxCSVSize {
+		utils.SendFieldError(c, "file", fmt.Errorf("файл превышает лимит %d байт", int64(maxCSVSize)))
+		return
+	}
+
+	var mapping []generation.ColumnMapping
+	if raw := c.PostForm("mapping"); raw != "" {
+		if err := decodeMapping(raw, &mapping); err != nil {
+			utils.SendFieldError(c, "mapping", err)
+			return
+		}
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		utils.SendFieldError(c, "file", err)
+		return
+	}
+	defer file.Close()
+
+	fields := builder.AvailableFieldSpecs(tpl.Blocks)
+	rows, err := generation.ParseCSV(file, fields, mapping)
+	if err != nil {
+		utils.SendFieldError(c, "file", err)
+		return
+	}
+
+	resp := importCSVResponse{
+		Created: []models.SignatureData{},
+		Failed:  []importCSVFailure{},
+	}
+	genRows := []generation.Row{}
+	for i, row := range rows {
+		data := &models.SignatureData{
+			TemplateID: &id,
+			Name:       generation.DisplayName(row.Values, i),
+			Values:     row.Values,
+		}
+		if err := h.signatureData.Create(c.Request.Context(), data); err != nil {
+			resp.Failed = append(resp.Failed, importCSVFailure{Index: i, Error: err.Error()})
+			continue
+		}
+		resp.Created = append(resp.Created, *data)
+		genRows = append(genRows, generation.Row{Values: row.Values, SignatureDataID: &data.ID})
+	}
+	resp.Count = len(resp.Created)
+
+	if c.PostForm("generate") == "1" || c.PostForm("generate") == "true" {
+		keyField := c.PostForm("keyField")
+		result, err := h.generation.GenerateBatch(c.Request.Context(), id, genRows, keyField)
+		if err != nil {
+			utils.SendError(c, err)
+			return
+		}
+		resp.Generation = result
+	}
+
+	c.JSON(http.StatusOK, response.DataResponse[importCSVResponse]{Data: resp})
 }

@@ -2,6 +2,7 @@ package builder
 
 import (
 	"html/template"
+	"strconv"
 	"strings"
 
 	"github.com/Alexander272/generate_signature/backend/internal/models"
@@ -102,6 +103,59 @@ func logoRowDef() BrickDefinition {
 	}
 }
 
+func bannerRowDef() BrickDefinition {
+	return BrickDefinition{
+		Spec: BrickSpec{
+			Name:        "bannerRow",
+			Title:       "Баннер на всю ширину",
+			Description: "Картинка во всю ширину блока (верхний баннер подписи), опционально со ссылкой.",
+			Category:    "media",
+			Kind:        KindRow,
+			Level:       LevelAdvanced,
+			Params: []ParamSpec{
+				{Name: "src", Label: "URL баннера", Type: ParamFieldRef, Required: true, Placeholder: "https://.../banner.png"},
+				{Name: "href", Label: "Ссылка при клике", Type: ParamFieldRef, Placeholder: "https://..."},
+				{Name: "alt", Label: "Alt-текст", Type: ParamString, Required: true, AllowFieldRef: true},
+			},
+		},
+		Render: renderBannerRow,
+	}
+}
+
+func disclaimerRowDef() BrickDefinition {
+	return BrickDefinition{
+		Spec: BrickSpec{
+			Name:        "disclaimerRow",
+			Title:       "Дисклеймер",
+			Description: "Мелкий приглушённый текст (уведомления об ЭДО и т.п.), переносы строк сохраняются.",
+			Category:    "text",
+			Kind:        KindRow,
+			Level:       LevelAdvanced,
+			Params: []ParamSpec{
+				{Name: "text", Label: "Текст", Type: ParamString, Required: true, AllowFieldRef: true, Placeholder: "Настоящим уведомляем…"},
+			},
+		},
+		Render: renderDisclaimerRow,
+	}
+}
+
+func spacerRowDef() BrickDefinition {
+	return BrickDefinition{
+		Spec: BrickSpec{
+			Name:        "spacerRow",
+			Title:       "Отступ",
+			Description: "Пустая строка-разделитель заданной высоты.",
+			Category:    "layout",
+			Kind:        KindRow,
+			Level:       LevelAdvanced,
+			Params: []ParamSpec{
+				{Name: "heightPx", Label: "Высота (px)", Type: ParamInt, Help: "Пусто или 0 — шаг темы"},
+			},
+		},
+		Render: renderSpacerRow,
+	}
+}
+
 type textRowConfig struct {
 	Text string `json:"text"`
 }
@@ -157,6 +211,40 @@ func renderLogoRow(ctx models.RenderContext, blk models.TemplateBlock, _ func([]
 		return "", err
 	}
 	return string(logoRow(resolveValue(cfg.Src, ctx), resolveValue(cfg.Href, ctx), resolveValue(cfg.Alt, ctx), cfg.Width)), nil
+}
+
+type bannerRowConfig struct {
+	Src  string `json:"src"`
+	Href string `json:"href"`
+	Alt  string `json:"alt"`
+}
+
+func renderBannerRow(ctx models.RenderContext, blk models.TemplateBlock, _ func([]models.TemplateBlock) (string, error)) (string, error) {
+	cfg, err := DecodeConfig[bannerRowConfig](blk.Config)
+	if err != nil {
+		return "", err
+	}
+	return string(bannerRow(resolveValue(cfg.Src, ctx), resolveValue(cfg.Href, ctx), resolveValue(cfg.Alt, ctx))), nil
+}
+
+func renderDisclaimerRow(ctx models.RenderContext, blk models.TemplateBlock, _ func([]models.TemplateBlock) (string, error)) (string, error) {
+	cfg, err := DecodeConfig[textRowConfig](blk.Config)
+	if err != nil {
+		return "", err
+	}
+	return string(disclaimerRow(ctx.Theme, resolveValue(cfg.Text, ctx))), nil
+}
+
+type spacerRowConfig struct {
+	HeightPx int `json:"heightPx"`
+}
+
+func renderSpacerRow(ctx models.RenderContext, blk models.TemplateBlock, _ func([]models.TemplateBlock) (string, error)) (string, error) {
+	cfg, err := DecodeConfig[spacerRowConfig](blk.Config)
+	if err != nil {
+		return "", err
+	}
+	return string(spacerRow(ctx.Theme, cfg.HeightPx)), nil
 }
 
 func textRow(th models.Theme, s string) template.HTML {
@@ -230,5 +318,66 @@ func logoRow(src, href, alt string, width int) template.HTML {
 	b.WriteString(`<tr><td style="border:0;padding:0;">`)
 	b.WriteString(string(box))
 	b.WriteString(`</td></tr>`)
+	return template.HTML(b.String())
+}
+
+// bannerRow — картинка на всю ширину блока (в отличие от logoRow с
+// фиксированной шириной).
+func bannerRow(src, href, alt string) template.HTML {
+	if !isWeb(src) {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<tr><td style="border:0;padding:0;">`)
+
+	safeHref := strings.TrimSpace(href)
+	if safeHref != "" && isWeb(safeHref) {
+		b.WriteString(`<a href="`)
+		b.WriteString(esc(safeHref))
+		b.WriteString(`" style="text-decoration:none;border:0;">`)
+	}
+	b.WriteString(`<img src="`)
+	b.WriteString(esc(strings.TrimSpace(src)))
+	b.WriteString(`" width="100%" alt="`)
+	b.WriteString(esc(alt))
+	b.WriteString(`" style="display:block;width:100%;height:auto;border:0;">`)
+	if safeHref != "" && isWeb(safeHref) {
+		b.WriteString(`</a>`)
+	}
+
+	b.WriteString(`</td></tr>`)
+	return template.HTML(b.String())
+}
+
+// disclaimerRow — мелкий приглушённый текст; переносы строк в исходном
+// тексте превращаются в <br>.
+func disclaimerRow(th models.Theme, s string) template.HTML {
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	th = models.EffectiveTheme(th)
+	inner := strings.ReplaceAll(esc(s), "\n", "<br>")
+
+	var b strings.Builder
+	b.WriteString(`<tr><td style="border:0;padding:0 0 4px 0;font-family:`)
+	b.WriteString(esc(th.FontStack))
+	b.WriteString(`;font-size:11px;line-height:15px;color:`)
+	b.WriteString(esc(th.MutedColor))
+	b.WriteString(`;">`)
+	b.WriteString(inner)
+	b.WriteString(`</td></tr>`)
+	return template.HTML(b.String())
+}
+
+// spacerRow — пустая строка высотой heightPx (0 — шаг темы).
+func spacerRow(th models.Theme, heightPx int) template.HTML {
+	h := heightPx
+	if h <= 0 {
+		h = models.EffectiveTheme(th).SpacingPx
+	}
+	var b strings.Builder
+	b.WriteString(`<tr><td height="`)
+	b.WriteString(strconv.Itoa(h))
+	b.WriteString(`" style="border:0;padding:0;font-size:1px;line-height:1px;">&nbsp;</td></tr>`)
 	return template.HTML(b.String())
 }

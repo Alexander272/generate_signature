@@ -49,6 +49,9 @@ func defaultBricks() []BrickDefinition {
 		boldRowDef(),
 		kvRowDef(),
 		logoRowDef(),
+		bannerRowDef(),
+		disclaimerRowDef(),
+		spacerRowDef(),
 	}
 }
 

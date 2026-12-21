@@ -30,7 +30,7 @@ func TestSpecsOrderAndLevels(t *testing.T) {
 			t.Errorf("brick %s: level = %q, want simple|advanced", spec.Name, spec.Level)
 		}
 	}
-	want := []string{"identityCard", "numberedCard", "buttonGridCard", "twoColumns", "textRow", "mutedRow", "boldRow", "kvRow", "logoRow"}
+	want := []string{"identityCard", "numberedCard", "buttonGridCard", "twoColumns", "textRow", "mutedRow", "boldRow", "kvRow", "logoRow", "bannerRow", "disclaimerRow", "spacerRow"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("specs order = %v, want %v", names, want)
 	}
@@ -49,10 +49,14 @@ func TestSpecsOrderAndLevels(t *testing.T) {
 func TestCompileTemplateBlocksAndRows(t *testing.T) {
 	svc := mustService(t)
 	ctx := models.RenderContext{
-		Theme:   models.DefaultTheme(),
-		Company: models.CompanyData{Name: "ООО «Силур»", Website: "https://sealur.ru", LogoURL: "https://sealur.ru/logo.png"},
-		E:       models.EmployeeData{Email: "ivanov@sealur.ru"},
-		Block:   models.BlockData{Title: "Ресурсы", Items: []models.NumberedItem{{Text: "Портал", Href: "https://portal.sealur.ru"}}},
+		Theme: models.DefaultTheme(),
+		E:     models.EmployeeData{Email: "ivanov@sealur.ru"},
+		Block: models.BlockData{Title: "Ресурсы", Items: []models.NumberedItem{{Text: "Портал", Href: "https://portal.sealur.ru"}}},
+		Values: map[string]any{
+			"companyName":    "ООО «Силур»",
+			"companyWebsite": "https://sealur.ru",
+			"companyLogoUrl": "https://sealur.ru/logo.png",
+		},
 	}
 	blocks := []models.TemplateBlock{
 		{InstanceID: "a", Brick: "identityCard", Enabled: true},

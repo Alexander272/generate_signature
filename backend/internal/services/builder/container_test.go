@@ -9,10 +9,14 @@ import (
 
 func fullCtx() models.RenderContext {
 	return models.RenderContext{
-		Theme:   models.DefaultTheme(),
-		Company: models.CompanyData{Name: "ООО «Силур»", Website: "https://sealur.ru", LogoURL: "https://sealur.ru/logo.png"},
-		E:       models.EmployeeData{Email: "ivanov@sealur.ru"},
-		Block:   models.BlockData{Title: "Иван Иванов"},
+		Theme: models.DefaultTheme(),
+		E:     models.EmployeeData{Email: "ivanov@sealur.ru"},
+		Block: models.BlockData{Title: "Иван Иванов"},
+		Values: map[string]any{
+			"companyName":    "ООО «Силур»",
+			"companyWebsite": "https://sealur.ru",
+			"companyLogoUrl": "https://sealur.ru/logo.png",
+		},
 	}
 }
 
@@ -74,7 +78,7 @@ func TestUngroupRejectsNonPreset(t *testing.T) {
 func TestTwoColumnsSkipsEmptyColumn(t *testing.T) {
 	svc := mustService(t)
 	ctx := fullCtx()
-	ctx.Company.LogoURL = ""
+	ctx.Values["companyLogoUrl"] = ""
 
 	blk := models.TemplateBlock{
 		InstanceID: "c1",

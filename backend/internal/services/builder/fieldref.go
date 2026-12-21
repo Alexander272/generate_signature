@@ -77,7 +77,7 @@ var legacyExprs = []struct{ expr, key string }{
 var placeholderRe = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.\-]+)\s*\}\}`)
 
 // seededContext возвращает копию ctx с Values, предзаполненными из
-// структурных полей (Company/E/Block). Явные Values имеют приоритет:
+// структурных полей (E/Block). Явные Values имеют приоритет:
 // ключ, присутствующий в Values (даже с пустым значением), не перезаписывается.
 func seededContext(ctx models.RenderContext) models.RenderContext {
 	out := ctx
@@ -86,15 +86,12 @@ func seededContext(ctx models.RenderContext) models.RenderContext {
 		vals[k] = v
 	}
 	seed := map[string]string{
-		"name":           ctx.E.Name,
-		"position":       ctx.E.Position,
-		"email":          ctx.E.Email,
-		"phone":          ctx.E.Phone,
-		"mobile":         ctx.E.Mobile,
-		"companyName":    ctx.Company.Name,
-		"companyWebsite": ctx.Company.Website,
-		"companyLogoUrl": ctx.Company.LogoURL,
-		"blockTitle":     ctx.Block.Title,
+		"name":       ctx.E.Name,
+		"position":   ctx.E.Position,
+		"email":      ctx.E.Email,
+		"phone":      ctx.E.Phone,
+		"mobile":     ctx.E.Mobile,
+		"blockTitle": ctx.Block.Title,
 	}
 	for k, v := range seed {
 		if _, ok := vals[k]; !ok && v != "" {

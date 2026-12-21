@@ -7,6 +7,7 @@ import (
 	"github.com/Alexander272/generate_signature/backend/internal/config"
 	"github.com/Alexander272/generate_signature/backend/internal/repository"
 	"github.com/Alexander272/generate_signature/backend/internal/services/builder"
+	"github.com/Alexander272/generate_signature/backend/internal/services/generation"
 	signaturedatasvc "github.com/Alexander272/generate_signature/backend/internal/services/signaturedata"
 	"github.com/Alexander272/generate_signature/backend/internal/services/storage"
 	templatesvc "github.com/Alexander272/generate_signature/backend/internal/services/template"
@@ -26,6 +27,7 @@ type Services struct {
 	Template      *templatesvc.Service
 	SignatureData *signaturedatasvc.Service
 	Storage       *storage.Service
+	Generation    *generation.Service
 }
 
 // PingDB проверяет доступность БД (readiness-проба /readyz). Без заданного
@@ -64,12 +66,22 @@ func NewServices(deps *Deps) *Services {
 		panic(fmt.Errorf("init storage service: %w", err))
 	}
 
+	templateSvc := templatesvc.New(deps.Repo.Template, bld)
+	signatureDataSvc := signaturedatasvc.New(deps.Repo.SignatureData)
+
 	return &Services{
 		dbPing:        deps.Repo.Ping,
 		transaction:   txmanager.New(deps.Repo.Transaction),
 		Builder:       bld,
-		Template:      templatesvc.New(deps.Repo.Template, bld),
-		SignatureData: signaturedatasvc.New(deps.Repo.SignatureData),
+		Template:      templateSvc,
+		SignatureData: signatureDataSvc,
 		Storage:       store,
+		Generation: generation.New(
+			templateSvc,
+			signatureDataSvc,
+			bld,
+			store,
+			deps.Repo.GeneratedSignature,
+		),
 	}
 }

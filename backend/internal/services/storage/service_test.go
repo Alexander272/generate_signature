@@ -15,6 +15,16 @@ func TestSaveGetDeleteRoundtrip(t *testing.T) {
 	if err := svc.Save("ivanov-sealur", "<b>подпись</b>"); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	if err := svc.Save("petrova-sealur", "вторая"); err != nil {
+		t.Fatalf("Save second: %v", err)
+	}
+	keys, err := svc.List()
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(keys) != 2 || keys[0] != "ivanov-sealur" || keys[1] != "petrova-sealur" {
+		t.Errorf("List = %v, want [ivanov-sealur petrova-sealur]", keys)
+	}
 	got, err := svc.Get("ivanov-sealur")
 	if err != nil {
 		t.Fatalf("Get: %v", err)

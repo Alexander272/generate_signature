@@ -1,11 +1,9 @@
 package models
 
-// Модели данных для рендера
-type CompanyData struct {
-	Name    string `json:"name"`
-	Website string `json:"website"`
-	LogoURL string `json:"logoUrl"`
-}
+// Модели данных для рендера.
+// Отдельной структуры компании больше нет: её поля (companyName,
+// companyWebsite, companyLogoUrl) — обычные ключи Values, заполняемые
+// пользователем/CSV наравне с остальными данными сотрудника.
 
 type EmployeeData struct {
 	Name     string `json:"name"`
@@ -32,15 +30,14 @@ type BlockData struct {
 }
 
 type RenderContext struct {
-	Theme   Theme
-	Company CompanyData
-	E       EmployeeData
-	Block   BlockData
+	Theme Theme
+	E     EmployeeData
+	Block BlockData
 	// Values — заполненные пользователем данные строки/профиля по ключам
 	// полей (см. builder.PredefinedFields и builder.TemplateFields):
 	// {"email": "...", "fullName": "..."}. Привязки в конфигах кирпичиков
 	// ("{{email}}") разрешаются из них; явные значения имеют приоритет над
-	// полями Company/E/Block, которые подмешиваются как предзаполнение.
+	// полями E/Block, которые подмешиваются как предзаполнение.
 	Values map[string]any
 }
 

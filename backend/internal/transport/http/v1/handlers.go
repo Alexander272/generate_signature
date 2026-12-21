@@ -45,7 +45,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 	v1 := group.Group("/v1")
 
 	bricks.Register(v1, h.services.Builder)
-	templates.Register(v1, h.services.Template, h.services.Builder, h.services.Storage)
-	signatures.Register(v1, h.services.Storage)
+	templates.Register(v1, h.services.Template, h.services.Builder, h.services.Generation, h.services.SignatureData)
+	signatures.Register(v1, h.services.Storage, h.services.Generation)
 	signaturedata.Register(v1, h.services.SignatureData)
 }

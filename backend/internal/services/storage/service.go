@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -92,6 +93,27 @@ func (s *Service) Get(key string) (string, error) {
 		return "", fmt.Errorf("storage: read %q: %w", key, err)
 	}
 	return string(raw), nil
+}
+
+// List возвращает ключи всех сохранённых подписей (имена файлов без ".html"),
+// отсортированные по возрастанию. Временные файлы записи не попадают.
+func (s *Service) List() ([]string, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list: %w", err)
+	}
+	keys := []string{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasSuffix(name, ".html") {
+			keys = append(keys, strings.TrimSuffix(name, ".html"))
+		}
+	}
+	sort.Strings(keys)
+	return keys, nil
 }
 
 func (s *Service) Delete(key string) error {

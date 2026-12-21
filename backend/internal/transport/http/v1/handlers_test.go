@@ -1,9 +1,13 @@
 package v1
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +17,7 @@ import (
 	"github.com/Alexander272/generate_signature/backend/internal/models"
 	"github.com/Alexander272/generate_signature/backend/internal/services"
 	"github.com/Alexander272/generate_signature/backend/internal/services/builder"
+	"github.com/Alexander272/generate_signature/backend/internal/services/generation"
 	signaturedatasvc "github.com/Alexander272/generate_signature/backend/internal/services/signaturedata"
 	"github.com/Alexander272/generate_signature/backend/internal/services/storage"
 	templatesvc "github.com/Alexander272/generate_signature/backend/internal/services/template"
@@ -104,6 +109,46 @@ func (f *fakeSignatureDataRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+type fakeGeneratedRepo struct {
+	byKey map[string]models.GeneratedSignature
+}
+
+func newFakeGeneratedRepo() *fakeGeneratedRepo {
+	return &fakeGeneratedRepo{byKey: map[string]models.GeneratedSignature{}}
+}
+func (f *fakeGeneratedRepo) Upsert(_ context.Context, g *models.GeneratedSignature) error {
+	if existing, ok := f.byKey[g.Key]; ok {
+		g.ID = existing.ID
+	} else {
+		g.ID = uuid.New()
+	}
+	f.byKey[g.Key] = *g
+	return nil
+}
+func (f *fakeGeneratedRepo) GetByKey(_ context.Context, key string) (*models.GeneratedSignature, error) {
+	g, ok := f.byKey[key]
+	if !ok {
+		return nil, fmt.Errorf("generated %q: %w", key, pgx.ErrNoRows)
+	}
+	return &g, nil
+}
+func (f *fakeGeneratedRepo) List(_ context.Context, templateID *uuid.UUID) ([]models.GeneratedSignature, error) {
+	var out []models.GeneratedSignature
+	for _, g := range f.byKey {
+		if templateID == nil || g.TemplateID == *templateID {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+func (f *fakeGeneratedRepo) DeleteByKey(_ context.Context, key string) error {
+	if _, ok := f.byKey[key]; !ok {
+		return fmt.Errorf("generated %q: %w", key, pgx.ErrNoRows)
+	}
+	delete(f.byKey, key)
+	return nil
+}
+
 // --- сборка движка ---
 
 func newTestEngine(t *testing.T) *gin.Engine {
@@ -118,11 +163,14 @@ func newTestEngine(t *testing.T) *gin.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tplSvc := templatesvc.New(newFakeTemplateRepo(), bld)
+	dataSvc := signaturedatasvc.New(newFakeSignatureDataRepo())
 	svc := &services.Services{
 		Builder:       bld,
-		Template:      templatesvc.New(newFakeTemplateRepo(), bld),
-		SignatureData: signaturedatasvc.New(newFakeSignatureDataRepo()),
+		Template:      tplSvc,
+		SignatureData: dataSvc,
 		Storage:       store,
+		Generation:    generation.New(tplSvc, dataSvc, bld, store, newFakeGeneratedRepo()),
 	}
 
 	h := NewHandler(Deps{Services: svc, Conf: &config.Config{}})
@@ -302,5 +350,93 @@ func TestSignatureDataCRUDAndErrors(t *testing.T) {
 	rec = do(t, engine, http.MethodGet, "/api/v1/templates/"+uuid.NewString(), "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("missing template: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type importCSVResp struct {
+	Created []models.SignatureData `json:"created"`
+	Count   int                    `json:"count"`
+}
+
+func TestCSVImportBatchAndZip(t *testing.T) {
+	engine := newTestEngine(t)
+
+	rec := do(t, engine, http.MethodPost, "/api/v1/templates",
+		`{"name":"Пакетный","blocks":[
+			{"instanceId":"1","brick":"textRow","enabled":true,"config":{"text":"{{position}}"}},
+			{"instanceId":"2","brick":"kvRow","enabled":true,"config":{"label":"E-Mail:","value":"{{email}}","href":"mailto:{{email}}"}}
+		]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create template: %d %s", rec.Code, rec.Body.String())
+	}
+	tpl := decodeData[models.Template](t, rec)
+
+	// Импорт CSV: заголовки совпадают с ключами полей.
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, err := mw.CreateFormFile("file", "signatures.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write([]byte("email,position\nivanov@sealur.ru,Инженер\npetrova@sealur.ru,Менеджер\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/templates/"+tpl.ID.String()+"/import-csv", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec2 := httptest.NewRecorder()
+	engine.ServeHTTP(rec2, req)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("import csv: %d %s", rec2.Code, rec2.Body.String())
+	}
+	imp := decodeData[importCSVResp](t, rec2)
+	if imp.Count != 2 || len(imp.Created) != 2 {
+		t.Fatalf("import created = %+v", imp)
+	}
+
+	// Пакетная генерация по сохранённым записям, ключ — slug из email.
+	ids := []string{imp.Created[0].ID.String(), imp.Created[1].ID.String()}
+	batchBody := fmt.Sprintf(`{"signatureDataIds":[%q,%q],"keyField":"email"}`, ids[0], ids[1])
+	rec = do(t, engine, http.MethodPost, "/api/v1/templates/"+tpl.ID.String()+"/generate-batch", batchBody)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("generate-batch: %d %s", rec.Code, rec.Body.String())
+	}
+	batch := decodeData[generation.BatchResult](t, rec)
+	if strings.Join(batch.Generated, ",") != "ivanov-sealur-ru,petrova-sealur-ru" {
+		t.Fatalf("generated keys = %v (failed=%+v)", batch.Generated, batch.Failed)
+	}
+
+	// Реестр: список по шаблону.
+	rec = do(t, engine, http.MethodGet, "/api/v1/signatures?templateId="+tpl.ID.String(), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list generated: %d %s", rec.Code, rec.Body.String())
+	}
+	entries := decodeData[[]models.GeneratedSignature](t, rec)
+	if len(entries) != 2 {
+		t.Fatalf("registry entries = %d, want 2: %+v", len(entries), entries)
+	}
+
+	// Zip пачки.
+	rec = do(t, engine, http.MethodPost, "/api/v1/signatures/zip", `{"keys":["ivanov-sealur-ru","petrova-sealur-ru"]}`)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("zip: %d %s %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	if len(zr.File) != 2 {
+		t.Fatalf("zip entries = %d, want 2", len(zr.File))
+	}
+	rc, err := zr.File[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, _ := io.ReadAll(rc)
+	rc.Close()
+	if !strings.Contains(string(content), "Инженер") {
+		t.Errorf("first zip entry unexpected: %s", content)
 	}
 }
