@@ -44,7 +44,7 @@ type Template interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-const templateColumns = `id, name, description, blocks, is_active, created_at, updated_at`
+const templateColumns = `id, name, description, blocks, default_values, is_active, created_at, updated_at`
 
 func marshalBlocks(blocks []models.TemplateBlock) ([]byte, error) {
 	if blocks == nil {
@@ -57,17 +57,34 @@ func marshalBlocks(blocks []models.TemplateBlock) ([]byte, error) {
 	return raw, nil
 }
 
+func marshalDefaultValues(values map[string]any) ([]byte, error) {
+	if values == nil {
+		values = map[string]any{}
+	}
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("marshal template default values: %w", err)
+	}
+	return raw, nil
+}
+
 func scanTemplate(row interface {
 	Scan(dest ...any) error
 }) (*models.Template, error) {
 	tpl := &models.Template{}
 	var raw []byte
-	if err := row.Scan(&tpl.ID, &tpl.Name, &tpl.Description, &raw, &tpl.IsActive, &tpl.CreatedAt, &tpl.UpdatedAt); err != nil {
+	var rawDefaults []byte
+	if err := row.Scan(&tpl.ID, &tpl.Name, &tpl.Description, &raw, &rawDefaults, &tpl.IsActive, &tpl.CreatedAt, &tpl.UpdatedAt); err != nil {
 		return nil, err
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &tpl.Blocks); err != nil {
 			return nil, fmt.Errorf("unmarshal template blocks: %w", err)
+		}
+	}
+	if len(rawDefaults) > 0 {
+		if err := json.Unmarshal(rawDefaults, &tpl.DefaultValues); err != nil {
+			return nil, fmt.Errorf("unmarshal template default values: %w", err)
 		}
 	}
 	if tpl.Blocks == nil {
@@ -81,10 +98,14 @@ func (r *templateRepo) Create(ctx context.Context, tpl *models.Template) error {
 	if err != nil {
 		return err
 	}
+	rawDefaults, err := marshalDefaultValues(tpl.DefaultValues)
+	if err != nil {
+		return err
+	}
 	err = r.db.QueryRow(ctx,
-		`INSERT INTO signature_templates (name, description, blocks, is_active) VALUES ($1, $2, $3, $4)
+		`INSERT INTO signature_templates (name, description, blocks, default_values, is_active) VALUES ($1, $2, $3, $4, $5)
 		 RETURNING id, created_at, updated_at`,
-		tpl.Name, tpl.Description, raw, tpl.IsActive,
+		tpl.Name, tpl.Description, raw, rawDefaults, tpl.IsActive,
 	).Scan(&tpl.ID, &tpl.CreatedAt, &tpl.UpdatedAt)
 	if err != nil {
 		return templateWriteErr("create template", err)
@@ -141,9 +162,13 @@ func (r *templateRepo) Update(ctx context.Context, tpl *models.Template) error {
 	if err != nil {
 		return err
 	}
+	rawDefaults, err := marshalDefaultValues(tpl.DefaultValues)
+	if err != nil {
+		return err
+	}
 	tag, err := r.db.Exec(ctx,
-		`UPDATE signature_templates SET name = $1, description = $2, blocks = $3, is_active = $4 WHERE id = $5`,
-		tpl.Name, tpl.Description, raw, tpl.IsActive, tpl.ID)
+		`UPDATE signature_templates SET name = $1, description = $2, blocks = $3, default_values = $4, is_active = $5 WHERE id = $6`,
+		tpl.Name, tpl.Description, raw, rawDefaults, tpl.IsActive, tpl.ID)
 	if err != nil {
 		return templateWriteErr("update template", err)
 	}

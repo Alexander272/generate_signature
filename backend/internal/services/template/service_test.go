@@ -64,12 +64,20 @@ func TestCreateValidatesBeforeSave(t *testing.T) {
 	// по краям обрезается до записи.
 	good := &models.Template{Name: "  Шаблон  ", IsActive: true, Blocks: []models.TemplateBlock{
 		{InstanceID: "1", Brick: "identityCard", Enabled: true},
+	}, DefaultValues: map[string]any{
+		"companyName":    "  ООО «Силур»  ",
+		"companyWebsite": "",
+		"companyLogoUrl": nil,
 	}}
 	if err := svc.Create(ctx, good); err != nil {
 		t.Fatalf("create valid template: %v", err)
 	}
 	if good.Name != "Шаблон" {
 		t.Errorf("name not trimmed before save: %q", good.Name)
+	}
+	// Общие значения нормализованы: строки обрезаны, пустые выброшены.
+	if len(good.DefaultValues) != 1 || good.DefaultValues["companyName"] != "ООО «Силур»" {
+		t.Errorf("defaultValues not normalized: %+v", good.DefaultValues)
 	}
 	if !repo.created || good.ID == uuid.Nil {
 		t.Errorf("repo.Create not called or ID not set (created=%v id=%v)", repo.created, good.ID)

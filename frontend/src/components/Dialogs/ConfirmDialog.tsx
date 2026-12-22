@@ -1,5 +1,7 @@
 import { type FC } from 'react'
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
+import { Button, Typography } from '@mui/material'
+
+import { Dialog } from './Dialog'
 
 type Props = {
 	open: boolean
@@ -13,6 +15,10 @@ type Props = {
 	loadingLabel?: string
 }
 
+// Локальный диалог подтверждения на общем шелле Dialog.
+// В глобальный реестр (features/dialog) НЕ выносится: колбэки onConfirm
+// несериализуемы и в Redux-контекст не кладутся — подтверждения со своей
+// логикой делаются отдельными вариант-диалогами в фичах.
 export const ConfirmDialog: FC<Props> = ({
 	open,
 	title,
@@ -28,34 +34,19 @@ export const ConfirmDialog: FC<Props> = ({
 		<Dialog
 			open={open}
 			onClose={onCancel}
-			fullWidth
+			title={title}
 			maxWidth='xs'
-			slotProps={{
-				paper: { sx: { borderRadius: '12px', p: 1 } },
-			}}
-		>
-			<DialogTitle sx={{ fontWeight: 'bold', pb: 1 }}>{title}</DialogTitle>
-			<DialogContent>
-				<Typography color='text.secondary'>{message}</Typography>
-			</DialogContent>
-			<DialogActions sx={{ p: 2, gap: 1 }}>
-				<Button
-					onClick={onCancel}
-					variant='outlined'
-					sx={{ textTransform: 'none', color: 'text.primary', borderColor: '#ddd' }}
-				>
-					Отмена
-				</Button>
-				<Button
-					onClick={onConfirm}
-					variant='contained'
-					color={confirmColor}
-					disabled={loading}
-					sx={{ textTransform: 'none' }}
-				>
-					{loading ? loadingLabel : confirmLabel}
-				</Button>
-			</DialogActions>
-		</Dialog>
+			body={<Typography color='text.secondary'>{message}</Typography>}
+			actions={
+				<>
+					<Button onClick={onCancel} variant='outlined' disabled={loading}>
+						Отмена
+					</Button>
+					<Button onClick={onConfirm} variant='contained' color={confirmColor} disabled={loading}>
+						{loading ? loadingLabel : confirmLabel}
+					</Button>
+				</>
+			}
+		/>
 	)
 }

@@ -11,7 +11,8 @@ import (
 // Кирпичики-строки (режим LevelAdvanced). Адаптеры render*Row отдают голый
 // <tr>-фрагмент: на верхнем уровне его в таблицу оборачивает CompileTemplate,
 // внутри контейнера — сам контейнер. Значения параметров проходят через
-// resolveValue, чтобы поддерживать привязки вида ".E.Email" и "mailto:.E.Email".
+// resolveValue — подстановка плейсхолдеров вида "{{email}}" и чистка
+// разделителей при пустых данных.
 
 func textRowDef() BrickDefinition {
 	return BrickDefinition{
@@ -195,7 +196,17 @@ func renderKVRow(ctx models.RenderContext, blk models.TemplateBlock, _ func([]mo
 	if err != nil {
 		return "", err
 	}
-	return string(kvRow(ctx.Theme, cfg.Label, resolveValue(cfg.Value, ctx), resolveValue(cfg.Href, ctx))), nil
+	value := resolveValue(cfg.Value, ctx)
+	// Self-link: значение и ссылка заданы одним текстом конфига (строка сайта
+	// у identityCard: value == href == "{{companyWebsite}}"). Видимый текст
+	// показываем без схемы — но только после resolveValue: резать префикс в
+	// expandIdentityCard нельзя, там ещё плейсхолдер, и TrimPrefix на нём —
+	// no-op (подстановка случится здесь). Сравнение именно сырых строк
+	// конфига: у E-Mail значение и mailto:-ссылка разные — там обрезки нет.
+	if cfg.Value != "" && cfg.Value == cfg.Href {
+		value = strings.TrimPrefix(strings.TrimPrefix(value, "https://"), "http://")
+	}
+	return string(kvRow(ctx.Theme, cfg.Label, value, resolveValue(cfg.Href, ctx))), nil
 }
 
 type logoRowConfig struct {

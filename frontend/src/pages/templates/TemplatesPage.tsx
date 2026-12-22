@@ -4,10 +4,6 @@ import { toast } from 'react-toastify'
 import {
 	Box,
 	Button,
-	Dialog,
-	DialogActions,
-	DialogContent,
-	DialogTitle,
 	FormControlLabel,
 	IconButton,
 	InputAdornment,
@@ -34,24 +30,14 @@ import type { IFetchError } from '@/app/types/error'
 import { AppRoutes } from '@/pages/router/routes'
 import { getDate } from '@/utils/date'
 import {
-	useCreateTemplateMutation,
 	useDeleteTemplateMutation,
 	useGetTemplatesQuery,
-	useRenderTemplateMutation,
 	useUpdateTemplateMutation,
 } from '@/features/templates/api/templateApiSlice'
+import { TemplateFormDialog } from '@/features/templates/components/TemplateFormDialog'
+import { TemplatePreviewDialog } from '@/features/templates/components/TemplatePreviewDialog'
+import { useDialog } from '@/features/dialog/useDialog'
 import type { Template } from '@/features/templates/types/template'
-
-// Демо-значения для предпросмотра из списка: заполняют типовые поля,
-// лишние ключи шаблон просто игнорирует.
-const DEMO_VALUES: Record<string, unknown> = {
-	name: 'Иван Иванов',
-	position: 'Должность',
-	email: 'demo@company.ru',
-	phone: '+7 (___) ___-__-__',
-	companyName: 'Компания',
-	companyWebsite: 'https://example.com',
-}
 
 const errorMessage = (err: unknown, fallback: string): string => {
 	const fetchError = err as IFetchError
@@ -65,18 +51,13 @@ export default function TemplatesPage() {
 	const [activeOnly, setActiveOnly] = useState(false)
 	const { data, isLoading, isFetching, isError, error, refetch } = useGetTemplatesQuery({ activeOnly })
 
-	const [createTemplate] = useCreateTemplateMutation()
 	const [updateTemplate] = useUpdateTemplateMutation()
 	const [deleteTemplate] = useDeleteTemplateMutation()
-	const [renderTemplate] = useRenderTemplateMutation()
 
-	const [createOpen, setCreateOpen] = useState(false)
-	const [name, setName] = useState('')
-	const [description, setDescription] = useState('')
-	const [isActive, setIsActive] = useState(true)
-	const [nameError, setNameError] = useState(false)
-
-	const [preview, setPreview] = useState<{ title: string; html: string } | null>(null)
+	// Создание и превью — глобальные варианты features/dialog, сами компоненты
+	// смонтированы внизу страницы; здесь только открытие.
+	const templateForm = useDialog('templateForm')
+	const templatePreview = useDialog('templatePreview')
 
 	const templates = useMemo(() => {
 		const list = data?.data ?? []
@@ -85,29 +66,6 @@ export default function TemplatesPage() {
 		return list.filter(tpl => tpl.name.toLowerCase().includes(query))
 	}, [data, search])
 
-	const handleCreate = async () => {
-		if (!name.trim()) {
-			setNameError(true)
-			return
-		}
-		try {
-			await createTemplate({
-				name: name.trim(),
-				description: description.trim(),
-				blocks: [],
-				isActive,
-			}).unwrap()
-			toast.success('Шаблон создан')
-			setCreateOpen(false)
-			setName('')
-			setDescription('')
-			setIsActive(true)
-			setNameError(false)
-		} catch (err) {
-			toast.error(errorMessage(err, 'Не удалось создать шаблон'))
-		}
-	}
-
 	const handleToggleActive = async (tpl: Template, active: boolean) => {
 		try {
 			await updateTemplate({
@@ -115,6 +73,9 @@ export default function TemplatesPage() {
 				name: tpl.name,
 				description: tpl.description,
 				blocks: tpl.blocks,
+				// Update заменяет шаблон целиком: без этого тоггл активности
+				// стирал бы общие значения (defaultValues).
+				defaultValues: tpl.defaultValues,
 				isActive: active,
 			}).unwrap()
 		} catch (err) {
@@ -128,17 +89,6 @@ export default function TemplatesPage() {
 			toast.success('Шаблон удалён')
 		} catch (err) {
 			toast.error(errorMessage(err, 'Не удалось удалить шаблон'))
-		}
-	}
-
-	const handlePreview = async (tpl: Template) => {
-		setPreview({ title: tpl.name, html: '' })
-		try {
-			const html = await renderTemplate({ id: tpl.id, values: DEMO_VALUES }).unwrap()
-			setPreview({ title: tpl.name, html })
-		} catch (err) {
-			setPreview(null)
-			toast.error(errorMessage(err, 'Не удалось сформировать предпросмотр'))
 		}
 	}
 
@@ -178,7 +128,7 @@ export default function TemplatesPage() {
 						control={<Switch checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)} />}
 						label='Только активные'
 					/>
-					<Button variant='contained' startIcon={<PlusIcon sx={{ fontSize: 18 }} />} onClick={() => setCreateOpen(true)}>
+					<Button variant='contained' startIcon={<PlusIcon sx={{ fontSize: 18 }} />} onClick={() => templateForm.open({ mode: 'create' })}>
 						Создать шаблон
 					</Button>
 				</Stack>
@@ -208,7 +158,7 @@ export default function TemplatesPage() {
 							<Typography variant='body2' color='text.secondary'>
 								Создайте первый шаблон — пустой, а потом соберите его из блоков в конструкторе.
 							</Typography>
-							<Button variant='contained' onClick={() => setCreateOpen(true)}>
+							<Button variant='contained' onClick={() => templateForm.open({ mode: 'create' })}>
 								Создать шаблон
 							</Button>
 						</Stack>
@@ -245,7 +195,7 @@ export default function TemplatesPage() {
 										<TableCell>
 											<Stack direction='row' spacing={0.5}>
 												<Tooltip title='Предпросмотр'>
-													<IconButton size='small' onClick={() => handlePreview(tpl)}>
+													<IconButton size='small' onClick={() => templatePreview.open({ id: tpl.id, title: tpl.name })}>
 														<EyeIcon sx={{ fontSize: 18 }} />
 													</IconButton>
 												</Tooltip>
@@ -278,62 +228,8 @@ export default function TemplatesPage() {
 				)}
 			</Stack>
 
-			<Dialog open={createOpen} onClose={() => setCreateOpen(false)} fullWidth maxWidth='sm'>
-				<DialogTitle>Новый шаблон</DialogTitle>
-				<DialogContent>
-					<Stack spacing={2} sx={{ pt: 1 }}>
-						<TextField
-							label='Название'
-							required
-							fullWidth
-							value={name}
-							error={nameError}
-							helperText={nameError ? 'Название не может быть пустым' : 'Должно быть уникальным'}
-							onChange={e => {
-								setName(e.target.value)
-								setNameError(false)
-							}}
-						/>
-						<TextField
-							label='Описание'
-							fullWidth
-							multiline
-							minRows={2}
-							value={description}
-							onChange={e => setDescription(e.target.value)}
-						/>
-						<FormControlLabel
-							control={<Switch checked={isActive} onChange={e => setIsActive(e.target.checked)} />}
-							label='Активный шаблон'
-						/>
-					</Stack>
-				</DialogContent>
-				<DialogActions>
-					<Button onClick={() => setCreateOpen(false)}>Отмена</Button>
-					<Button variant='contained' onClick={handleCreate}>
-						Создать
-					</Button>
-				</DialogActions>
-			</Dialog>
-
-			<Dialog open={preview !== null} onClose={() => setPreview(null)} fullWidth maxWidth='md'>
-				<DialogTitle>{preview?.title}</DialogTitle>
-				<DialogContent>
-					{preview?.html ? (
-						<iframe
-							title='Предпросмотр подписи'
-							sandbox=''
-							srcDoc={preview.html}
-							style={{ width: '100%', height: 420, border: 'none' }}
-						/>
-					) : (
-						<Typography color='text.secondary'>Формируем предпросмотр…</Typography>
-					)}
-				</DialogContent>
-				<DialogActions>
-					<Button onClick={() => setPreview(null)}>Закрыть</Button>
-				</DialogActions>
-			</Dialog>
+			<TemplateFormDialog />
+			<TemplatePreviewDialog />
 		</PageBox>
 	)
 }

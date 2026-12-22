@@ -48,13 +48,18 @@ const templateApiSlice = apiSlice.injectEndpoints({
 		// Предпросмотр несохранённого набора блоков (конструктор).
 		previewBlocks: builder.mutation<
 			string,
-			{ blocks: TemplateBlock[]; values?: Record<string, unknown> }
+			{
+				blocks: TemplateBlock[]
+				values?: Record<string, unknown>
+				/** Общие значения черновика шаблона: бэк подмешает их под values. */
+				defaultValues?: Record<string, unknown>
+			}
 		>({
 			queryFn: async (dto, _api, _extra, baseQuery) => {
 				const result = await baseQuery({
 					url: '/v1/preview',
 					method: 'POST',
-					body: { blocks: dto.blocks, values: dto.values ?? {} },
+					body: { blocks: dto.blocks, values: dto.values ?? {}, defaultValues: dto.defaultValues ?? {} },
 					responseHandler: response =>
 						response.status === HttpCodes.OK ? response.text() : response.json(),
 				})

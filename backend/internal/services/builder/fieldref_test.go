@@ -34,27 +34,6 @@ func TestPreviewWithValues(t *testing.T) {
 	}
 }
 
-// Явные Values имеют приоритет над предзаполнением из структур E/Company —
-// в том числе для легаси-привязок пресета identityCard (".E.Email").
-func TestValuesOverrideSeededContext(t *testing.T) {
-	svc := mustService(t)
-	ctx := fullCtx() // E.Email = ivanov@sealur.ru
-	ctx.Values = map[string]any{"email": "row@sealur.ru"}
-
-	out, err := svc.CompileTemplate(models.DefaultTheme(), []models.TemplateBlock{
-		{InstanceID: "p", Brick: "identityCard", Enabled: true},
-	}, ctx)
-	if err != nil {
-		t.Fatalf("CompileTemplate: %v", err)
-	}
-	if !strings.Contains(out, "row@sealur.ru") {
-		t.Errorf("Values did not override seeded email\n%s", out)
-	}
-	if strings.Contains(out, "ivanov@sealur.ru") {
-		t.Errorf("seeded email leaked despite Values override\n%s", out)
-	}
-}
-
 // Пустое значение поля скрывает строку целиком.
 func TestMissingValueHidesRow(t *testing.T) {
 	svc := mustService(t)
@@ -69,7 +48,36 @@ func TestMissingValueHidesRow(t *testing.T) {
 	}
 }
 
-// TemplateFields собирает ключи из плейсхолдеров и легаси-expr, включая
+// Несколько переменных в одной строке: все плейсхолдеры подставляются,
+// пустая переменная уносит с собой соседний разделитель, а строка из одних
+// пустых переменных становится пустой и скрывается рендером строки.
+func TestResolveValueMultipleVariables(t *testing.T) {
+	cases := []struct {
+		name   string
+		in     string
+		values map[string]any
+		want   string
+	}{
+		{"обе заполнены", "{{position}} · {{companyName}}", map[string]any{"position": "Менеджер", "companyName": "ООО «Силур»"}, "Менеджер · ООО «Силур»"},
+		{"пустая первая", "{{position}} · {{companyName}}", map[string]any{"companyName": "ООО «Силур»"}, "ООО «Силур»"},
+		{"пустая вторая", "{{position}} · {{companyName}}", map[string]any{"position": "Менеджер"}, "Менеджер"},
+		{"обе пустые", "{{position}} · {{companyName}}", map[string]any{}, ""},
+		{"пустая середина", "{{a}} · {{b}} · {{c}}", map[string]any{"a": "1", "c": "3"}, "1 · 3"},
+		{"сырой текст без переменных не трогаем", "С уважением,", map[string]any{}, "С уважением,"},
+		{"префикс ссылки", "mailto:{{email}}", map[string]any{"email": "a@b.ru"}, "mailto:a@b.ru"},
+		{"многострочный текст сохраняет переносы", "{{a}}\n{{b}}", map[string]any{"a": "1"}, "1\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := resolveValue(tc.in, models.RenderContext{Values: tc.values})
+			if got != tc.want {
+				t.Errorf("resolveValue(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TemplateFields собирает ключи из плейсхолдеров, включая
 // вложенные колонки и развёрнутый пресет identityCard.
 func TestTemplateFields(t *testing.T) {
 	blocks := []models.TemplateBlock{
@@ -78,7 +86,9 @@ func TestTemplateFields(t *testing.T) {
 			Columns: [][]models.TemplateBlock{
 				{{InstanceID: "1", Brick: "boldRow", Enabled: true, Config: map[string]any{"text": "{{fullName}}"}}},
 				{{InstanceID: "2", Brick: "kvRow", Enabled: true, Config: map[string]any{
-					"label": "Тел.:", "value": "{{phone}}", "href": "tel:{{phone}}",
+					// mobile, а не phone: полного поля phone в предзаполненных больше
+					// нет — телефон карточки собирается сегментами main/ext.
+					"label": "Моб.тел.:", "value": "{{mobile}}", "href": "tel:{{mobile}}",
 				}}},
 			},
 		},
@@ -91,26 +101,102 @@ func TestTemplateFields(t *testing.T) {
 		keys = append(keys, f.Key)
 		byKey[f.Key] = f
 	}
-	if strings.Join(keys, ",") != "fullName,phone" {
-		t.Fatalf("keys = %v, want [fullName phone]", keys)
+	if strings.Join(keys, ",") != "fullName,mobile" {
+		t.Fatalf("keys = %v, want [fullName mobile]", keys)
 	}
 	if byKey["fullName"].Group != "template" {
 		t.Errorf("fullName group = %q, want template", byKey["fullName"].Group)
 	}
-	if byKey["phone"].Group != "employee" || byKey["phone"].Type != FieldPhone {
-		t.Errorf("phone spec = %+v, want predefined employee/phone", byKey["phone"])
+	if byKey["mobile"].Group != "employee" || byKey["mobile"].Type != FieldPhone {
+		t.Errorf("mobile spec = %+v, want predefined employee/phone", byKey["mobile"])
 	}
 
-	// Пресет identityCard: поля подмешиваются из его развёрнутого дерева.
-	presetFields := TemplateFields([]models.TemplateBlock{{Brick: "identityCard", Enabled: true}})
+	// Пресет identityCard: поля подмешиваются из развёрнутого дерева по
+	// плейсхолдерам, оставленным в группе base.
+	presetBlocks := []models.TemplateBlock{{
+		InstanceID: "id1", Brick: "identityCard", Enabled: true,
+		Config: map[string]any{"base": map[string]any{
+			"name":     "{{name}}",
+			"position": "{{position}}",
+		}},
+	}}
+	presetFields := TemplateFields(presetBlocks)
 	presetKeys := map[string]bool{}
 	for _, f := range presetFields {
 		presetKeys[f.Key] = true
 	}
-	for _, want := range []string{"companyLogoUrl", "companyWebsite", "companyName", "email"} {
+	for _, want := range []string{"name", "position"} {
 		if !presetKeys[want] {
 			t.Errorf("preset fields missing %q (got %v)", want, presetFields)
 		}
+	}
+}
+
+// Общие значения шаблона (company-*) подмешиваются под значения строки:
+// отсутствующее/пустое в строке берётся из общих, непустое побеждает,
+// исходные карты не мутируются.
+func TestMergeValues(t *testing.T) {
+	defaults := map[string]any{
+		"companyName":    "ООО «Силур»",
+		"companyWebsite": "https://sealur.ru",
+		"ext":            "",
+	}
+	row := map[string]any{
+		"name":           "Иван Иванов",
+		"companyName":    "", // пустое в строке — не перекрытие, берём общее
+		"companyWebsite": "https://other.example",
+		"mobile":         nil,
+	}
+
+	got := MergeValues(defaults, row)
+	want := map[string]any{
+		"companyName":    "ООО «Силур»",
+		"companyWebsite": "https://other.example",
+		"name":           "Иван Иванов",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("merged = %+v, want %+v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("merged[%q] = %v, want %v (all: %+v)", k, got[k], v, got)
+		}
+	}
+	if row["companyName"] != "" || len(defaults) != 3 {
+		t.Errorf("MergeValues mutated inputs: row=%+v defaults=%+v", row, defaults)
+	}
+	if got := MergeValues(nil, nil); got == nil || len(got) != 0 {
+		t.Errorf("MergeValues(nil, nil) = %+v, want empty non-nil map", got)
+	}
+	// Число 0 — непустое значение, перекрывает общее.
+	got = MergeValues(map[string]any{"ext": "111"}, map[string]any{"ext": 0})
+	if got["ext"] != 0 {
+		t.Errorf("zero value should override default, got %+v", got)
+	}
+}
+
+// TemplateFieldsWithDefaults проставляет Default из общих значений шаблона
+// только полям, привязанным в блоках.
+func TestTemplateFieldsWithDefaults(t *testing.T) {
+	blocks := []models.TemplateBlock{
+		{InstanceID: "1", Brick: "textRow", Enabled: true, Config: map[string]any{"text": "{{companyName}} {{name}}"}},
+	}
+	fields := TemplateFieldsWithDefaults(blocks, map[string]any{
+		"companyName": "ООО «Силур»",
+		"unused":      "значение не из блоков",
+	})
+	byKey := map[string]FieldSpec{}
+	for _, f := range fields {
+		byKey[f.Key] = f
+	}
+	if got := byKey["companyName"].Default; got != "ООО «Силур»" {
+		t.Errorf("companyName default = %q, want ООО «Силур»", got)
+	}
+	if got := byKey["name"].Default; got != "" {
+		t.Errorf("name default = %q, want empty (общего значения нет)", got)
+	}
+	if _, ok := byKey["unused"]; ok {
+		t.Errorf("unused default leaked into fields: %+v", fields)
 	}
 }
 
@@ -126,13 +212,19 @@ func TestAvailableFieldSpecs(t *testing.T) {
 		keys = append(keys, s.Key)
 	}
 	joined := strings.Join(keys, ",")
-	if !strings.HasPrefix(joined, "name,position,email,") {
+	// Предзаполненные начинаются с name/position/local: полных email/phone
+	// в списке нет (сегменты), поэтому email здесь — пользовательское поле
+	// шаблона, добавляемое в хвост по порядку появления.
+	if !strings.HasPrefix(joined, "name,position,local,") {
 		t.Errorf("picker should start with predefined fields, got %v", keys)
 	}
-	if !strings.HasSuffix(joined, ",department") {
-		t.Errorf("picker should end with custom template field, got %v", keys)
+	if !strings.HasSuffix(joined, ",email") {
+		t.Errorf("picker should end with custom template fields, got %v", keys)
 	}
 	if strings.Count(joined, "email") != 1 {
-		t.Errorf("predefined email duplicated in picker: %v", keys)
+		t.Errorf("email duplicated in picker: %v", keys)
+	}
+	if strings.Contains(joined, "phone") {
+		t.Errorf("full phone field must not be predefined (segmented in card), got %v", keys)
 	}
 }

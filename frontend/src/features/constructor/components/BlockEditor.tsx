@@ -17,7 +17,7 @@ import { ChevronDownIcon, ChevronUpIcon, GripVerticalIcon, PlusIcon, Trash2Icon,
 
 import type { BrickLevel, BrickSpec, FieldSpec } from '@/features/templates/types/brick'
 import type { BlockTheme, TemplateBlock } from '@/features/templates/types/template'
-import { ParamField, ColorField } from './ParamField'
+import { ParamField, ColorField } from './Inputs/ParamField'
 import { createBlock } from '../utils/blocks'
 
 interface BlockEditorProps {
@@ -143,7 +143,8 @@ export const BlockEditor = ({
 
 				{!spec && (
 					<Typography variant='body2' color='error'>
-						Неизвестный кирпичик: этого блока нет в каталоге бэкенда, при сохранении шаблон не пройдёт валидацию.
+						Неизвестный кирпичик: этого блока нет в каталоге бэкенда, при сохранении шаблон не пройдёт
+						валидацию.
 					</Typography>
 				)}
 
@@ -180,10 +181,34 @@ export const BlockEditor = ({
 										fields={fields}
 										mode={mode}
 										depth={depth + 1}
-										onChange={next => setColumn(colIndex, col.map((c, i) => (i === childIndex ? next : c)))}
-										onRemove={() => setColumn(colIndex, col.filter((_, i) => i !== childIndex))}
-										onMoveUp={childIndex > 0 ? () => moveInColumn(col, childIndex, -1, next => setColumn(colIndex, next)) : undefined}
-										onMoveDown={childIndex < col.length - 1 ? () => moveInColumn(col, childIndex, 1, next => setColumn(colIndex, next)) : undefined}
+										onChange={next =>
+											setColumn(
+												colIndex,
+												col.map((c, i) => (i === childIndex ? next : c)),
+											)
+										}
+										onRemove={() =>
+											setColumn(
+												colIndex,
+												col.filter((_, i) => i !== childIndex),
+											)
+										}
+										onMoveUp={
+											childIndex > 0
+												? () =>
+														moveInColumn(col, childIndex, -1, next =>
+															setColumn(colIndex, next),
+														)
+												: undefined
+										}
+										onMoveDown={
+											childIndex < col.length - 1
+												? () =>
+														moveInColumn(col, childIndex, 1, next =>
+															setColumn(colIndex, next),
+														)
+												: undefined
+										}
 										onUngroup={child.brick === 'identityCard' ? () => undefined : undefined}
 									/>
 								))}
@@ -212,7 +237,9 @@ export const BlockEditor = ({
 									key={key}
 									label={label}
 									value={typeof block.theme?.[key] === 'string' ? (block.theme[key] as string) : ''}
-									onChange={value => setThemeValue(key, typeof value === 'string' ? value : undefined)}
+									onChange={value =>
+										setThemeValue(key, typeof value === 'string' ? value : undefined)
+									}
 								/>
 							))}
 							<TextField
@@ -221,7 +248,12 @@ export const BlockEditor = ({
 								label='Шаг (px)'
 								placeholder='12'
 								value={block.theme?.spacingPx ?? ''}
-								onChange={e => setThemeValue('spacingPx', e.target.value === '' ? undefined : Number(e.target.value))}
+								onChange={e =>
+									setThemeValue(
+										'spacingPx',
+										e.target.value === '' ? undefined : Number(e.target.value),
+									)
+								}
 							/>
 						</Box>
 					</Stack>
@@ -257,7 +289,12 @@ const AddToColumnButton = ({ bricks, onAdd }: AddToColumnButtonProps) => {
 			>
 				Добавить в колонку
 			</Button>
-			<Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { maxHeight: 320 } } }}>
+			<Menu
+				anchorEl={anchor}
+				open={Boolean(anchor)}
+				onClose={() => setAnchor(null)}
+				slotProps={{ paper: { sx: { maxHeight: 320 } } }}
+			>
 				{eligible.map(spec => (
 					<MenuItem
 						key={spec.name}

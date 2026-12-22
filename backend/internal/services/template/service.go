@@ -64,6 +64,23 @@ func (s *Service) validate(tpl *models.Template) error {
 	if tpl.Name == "" {
 		return fmt.Errorf("template: пустое название")
 	}
+	// Общие значения: nil -> пустая карта; пустые строки выбрасываем —
+	// пустое значение значит «нет общего значения», а не «перекрыть в ноль»
+	// (семантика builder.MergeValues на чтении).
+	if tpl.DefaultValues == nil {
+		tpl.DefaultValues = map[string]any{}
+	}
+	for k, v := range tpl.DefaultValues {
+		if s, ok := v.(string); ok {
+			if trimmed := strings.TrimSpace(s); trimmed != "" {
+				tpl.DefaultValues[k] = trimmed
+			} else {
+				delete(tpl.DefaultValues, k)
+			}
+		} else if v == nil {
+			delete(tpl.DefaultValues, k)
+		}
+	}
 	if s.builder != nil {
 		if err := s.builder.ValidateTemplate(tpl.Blocks); err != nil {
 			return fmt.Errorf("template: %w", err)

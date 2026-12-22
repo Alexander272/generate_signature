@@ -205,7 +205,11 @@ func (s *Service) render(ctx context.Context, templateID uuid.UUID, values map[s
 	if err != nil {
 		return "", err
 	}
-	html, err := s.builder.Preview(models.DefaultTheme(), tpl.Blocks, values)
+	// Общие значения шаблона (companyName и т.п.) подмешиваются под значения
+	// строки здесь, в единственной точке рендера генерации: GenerateOne,
+	// GenerateBatch и RegenerateTemplate получают их все, а сохранённые
+	// SignatureData остаются разреженными (без дублей общих данных).
+	html, err := s.builder.Preview(models.DefaultTheme(), tpl.Blocks, builder.MergeValues(tpl.DefaultValues, values))
 	if err != nil {
 		return "", err
 	}

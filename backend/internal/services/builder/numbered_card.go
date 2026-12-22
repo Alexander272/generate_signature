@@ -38,13 +38,7 @@ func renderNumberedCard(ctx models.RenderContext, blk models.TemplateBlock, _ fu
 		return "", err
 	}
 	title := resolveValue(cfg.Title, ctx)
-	if title == "" {
-		title = ctx.Block.Title
-	}
 	items := cfg.Items
-	if len(items) == 0 {
-		items = ctx.Block.Items
-	}
 	return string(numberedCard(ctx.Theme, title, items)), nil
 }
 

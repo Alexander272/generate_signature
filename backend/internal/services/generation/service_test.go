@@ -155,6 +155,57 @@ func TestGenerateBatchKeysAndFailures(t *testing.T) {
 	}
 }
 
+// Общие значения шаблона подмешиваются под строку при генерации:
+// пустое/отсутствующее в строке берётся из шаблона, заполненное — своё.
+func TestGenerateAppliesTemplateDefaultValues(t *testing.T) {
+	svc, templates, _, _, store := newTestService(t)
+	ctx := context.Background()
+	tplID := uuid.New()
+	templates.byID[tplID] = models.Template{
+		ID: tplID,
+		Blocks: []models.TemplateBlock{
+			{InstanceID: "1", Brick: "textRow", Enabled: true, Config: map[string]any{"text": "{{companyName}} · {{position}}"}},
+		},
+		DefaultValues: map[string]any{"companyName": "ООО «Силур»"},
+	}
+
+	// В строке компании нет — подставилась общая.
+	if _, err := svc.GenerateOne(ctx, tplID, "shared", map[string]any{"position": "Инженер"}, nil); err != nil {
+		t.Fatalf("GenerateOne shared: %v", err)
+	}
+	html, err := store.Get("shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, "ООО «Силур»") || !strings.Contains(html, "Инженер") {
+		t.Errorf("render with template defaults unexpected:\n%s", html)
+	}
+
+	// Явно пустая компания в строке — тоже общая (а не скрытая строка).
+	if _, err := svc.GenerateOne(ctx, tplID, "empty", map[string]any{"position": "Менеджер", "companyName": ""}, nil); err != nil {
+		t.Fatalf("GenerateOne empty: %v", err)
+	}
+	html, err = store.Get("empty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, "ООО «Силур»") {
+		t.Errorf("empty row company must fall back to template default:\n%s", html)
+	}
+
+	// Своя компания в строке побеждает общую.
+	if _, err := svc.GenerateOne(ctx, tplID, "own", map[string]any{"position": "Директор", "companyName": "ООО «Другая»"}, nil); err != nil {
+		t.Fatalf("GenerateOne own: %v", err)
+	}
+	html, err = store.Get("own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, "ООО «Другая»") || strings.Contains(html, "Силур") {
+		t.Errorf("row value must override template default:\n%s", html)
+	}
+}
+
 func TestRegenerateTemplateUsesSavedValues(t *testing.T) {
 	svc, templates, data, _, store := newTestService(t)
 	ctx := context.Background()
@@ -198,7 +249,13 @@ func TestRegenerateTemplateUsesSavedValues(t *testing.T) {
 }
 
 func TestParseCSV(t *testing.T) {
-	fields := builder.AvailableFieldSpecs(nil)
+	// email больше не предзаполненное поле (карточка собирает почту
+	// сегментами local@domain): в реальном импорте хендлер передаёт в
+	// ParseCSV AvailableFieldSpecs(blocks), где {{email}} шаблона уже сидит
+	// как пользовательское поле — здесь добавляем его вручную.
+	fields := append(builder.AvailableFieldSpecs(nil), builder.FieldSpec{
+		Key: "email", Label: "Почта", Group: "template", Type: builder.FieldEmail,
+	})
 
 	// Автомаппинг по ключам + BOM + пустая строка + короткая строка.
 	rows, err := ParseCSV(strings.NewReader("\ufeffemail,position,extra\na@b.ru,Инженер,x\n\nc@d.ru\n"), fields, nil)

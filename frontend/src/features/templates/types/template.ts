@@ -29,6 +29,12 @@ export interface Template {
 	name: string
 	description: string
 	blocks: TemplateBlock[]
+	/**
+	 * Общие значения полей шаблона (companyName, companyWebsite, companyLogoUrl и др.):
+	 * заполняются один раз на шаблоне и подмешиваются под значения строки при рендере.
+	 * Непустое значение строки/CSV побеждает, пустое — берётся отсюда.
+	 */
+	defaultValues?: Record<string, unknown>
 	isActive: boolean
 	createdAt: string
 	updatedAt: string
@@ -38,5 +44,6 @@ export interface TemplateInput {
 	name: string
 	description: string
 	blocks: TemplateBlock[]
+	defaultValues?: Record<string, unknown>
 	isActive?: boolean
 }

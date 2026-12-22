@@ -42,7 +42,6 @@ func DecodeConfig[T any](rawCfg map[string]any) (T, error) {
 // Не знает ни о конкретных именах блоков, ни об их внутренних конфигах.
 func (r *BuilderService) CompileTemplate(baseTheme models.Theme, blocks []models.TemplateBlock, ctx models.RenderContext) (string, error) {
 	resolvedBase := models.EffectiveTheme(baseTheme)
-	ctx = seededContext(ctx)
 	ctx.Theme = resolvedBase
 	var parts []string
 

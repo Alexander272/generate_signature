@@ -58,7 +58,10 @@ type templateRequest struct {
 	Name        string                 `json:"name" binding:"required"`
 	Description string                 `json:"description"`
 	Blocks      []models.TemplateBlock `json:"blocks"`
-	IsActive    *bool                  `json:"isActive"`
+	// DefaultValues — общие значения полей шаблона (companyName и т.п.),
+	// подмешиваемые под значения каждой строки при рендере.
+	DefaultValues map[string]any `json:"defaultValues"`
+	IsActive      *bool          `json:"isActive"`
 }
 
 func (r templateRequest) toModel(id uuid.UUID) models.Template {
@@ -70,12 +73,17 @@ func (r templateRequest) toModel(id uuid.UUID) models.Template {
 	if blocks == nil {
 		blocks = []models.TemplateBlock{}
 	}
+	defaults := r.DefaultValues
+	if defaults == nil {
+		defaults = map[string]any{}
+	}
 	return models.Template{
-		ID:          id,
-		Name:        r.Name,
-		Description: r.Description,
-		Blocks:      blocks,
-		IsActive:    active,
+		ID:            id,
+		Name:          r.Name,
+		Description:   r.Description,
+		Blocks:        blocks,
+		DefaultValues: defaults,
+		IsActive:      active,
 	}
 }
 
@@ -183,7 +191,7 @@ func (h *Handlers) fields(c *gin.Context) {
 		return
 	}
 	response.SendData(c, fieldsResponse{
-		Fields:          builder.TemplateFields(tpl.Blocks),
+		Fields:          builder.TemplateFieldsWithDefaults(tpl.Blocks, tpl.DefaultValues),
 		AvailableFields: builder.AvailableFieldSpecs(tpl.Blocks),
 	})
 }
@@ -211,6 +219,9 @@ func (h *Handlers) ungroup(c *gin.Context) {
 type previewRequest struct {
 	Blocks []models.TemplateBlock `json:"blocks" binding:"required"`
 	Values map[string]any         `json:"values"`
+	// DefaultValues — общие значения черновика шаблона (как
+	// Template.DefaultValues у сохранённого): подмешиваются под Values.
+	DefaultValues map[string]any `json:"defaultValues"`
 }
 
 type renderRequest struct {
@@ -235,7 +246,7 @@ func (h *Handlers) preview(c *gin.Context) {
 		return
 	}
 
-	html, err := h.builder.Preview(models.DefaultTheme(), req.Blocks, req.Values)
+	html, err := h.builder.Preview(models.DefaultTheme(), req.Blocks, builder.MergeValues(req.DefaultValues, req.Values))
 	if err != nil {
 		utils.SendError(c, err)
 		return
@@ -260,7 +271,7 @@ func (h *Handlers) render(c *gin.Context) {
 		return
 	}
 
-	html, err := h.builder.Preview(models.DefaultTheme(), tpl.Blocks, req.Values)
+	html, err := h.builder.Preview(models.DefaultTheme(), tpl.Blocks, builder.MergeValues(tpl.DefaultValues, req.Values))
 	if err != nil {
 		utils.SendError(c, err)
 		return
@@ -445,6 +456,10 @@ func (h *Handlers) importCSV(c *gin.Context) {
 		Created: []models.SignatureData{},
 		Failed:  []importCSVFailure{},
 	}
+	// Строки сохраняем как распарсены (разреженно): общие значения шаблона
+	// в них не впечатываем — на рендере их подмешает generation.render из
+	// Template.DefaultValues, поэтому правка общих значений в шаблоне
+	// обновит и уже импортированные подписи при перегенерации.
 	genRows := []generation.Row{}
 	for i, row := range rows {
 		data := &models.SignatureData{

@@ -1160,6 +1160,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@babel/runtime-corejs3@npm:^7.24.4":
+  version: 7.29.20
+  resolution: "@babel/runtime-corejs3@npm:7.29.20"
+  dependencies:
+    core-js-pure: "npm:^3.48.0"
+  checksum: 10c0/f7b385bcaf2e58c8749e1c9c5e20dd76a1c6b14c3f2d3f221eec0bedbdf5811bd7c0e24fbc7b4890059d01b75144b891e2782ee981b6c8cf6e6e40b8d952a2db
+  languageName: node
+  linkType: hard
+
 "@babel/runtime@npm:^7.11.2":
   version: 7.29.20
   resolution: "@babel/runtime@npm:7.29.20"
@@ -3390,6 +3399,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"core-js-pure@npm:^3.48.0":
+  version: 3.52.0
+  resolution: "core-js-pure@npm:3.52.0"
+  checksum: 10c0/98a800715cb5bec52644bfb1b85b8d6bd5f78fce9bf6c23f608072b58a5e20a6a20e7b37cb674576ae0536a7735da2dca45530842ac78e1ac01f4718a563f1e9
+  languageName: node
+  linkType: hard
+
 "cosmiconfig@npm:^7.0.0":
   version: 7.1.0
   resolution: "cosmiconfig@npm:7.1.0"
@@ -4152,6 +4168,7 @@ __metadata:
     react-datasheet-grid: "npm:^4.11.6"
     react-dom: "npm:^19.2.6"
     react-hook-form: "npm:^7.79.0"
+    react-imask: "npm:^7.6.1"
     react-redux: "npm:^9.3.0"
     react-router: "npm:^7.17.0"
     react-toastify: "npm:^11.1.0"
@@ -4481,6 +4498,15 @@ __metadata:
   version: 7.0.18
   resolution: "ignore@npm:7.0.18"
   checksum: 10c0/7aaf2c46f9cc1f5324025e649dddb523c831ed7b0d24c7559b46e6c44cd950b411d362d443cdc6834987bb0a6574ef44c4bee23b587d55b698cbc69ea37dcfb7
+  languageName: node
+  linkType: hard
+
+"imask@npm:^7.6.1":
+  version: 7.6.1
+  resolution: "imask@npm:7.6.1"
+  dependencies:
+    "@babel/runtime-corejs3": "npm:^7.24.4"
+  checksum: 10c0/cda75bb5036bf65b1028a39ee5fe7bb1a654838213e8f85288c5899a9e5eb84ce7d2b37ae2d9d600f553b7b0e9fd2f4ba2cbdb03a2c46cf0fa60075bc0c21f0c
   languageName: node
   linkType: hard
 
@@ -5558,6 +5584,18 @@ __metadata:
     "@types/react":
       optional: true
   checksum: 10c0/766c6901b8fcacd2ef59c8756bc453ebbfb6d6e5db01bb3189a851d92c7873bb7c762e01501fd08a711e31eff834c6a3e0252740f325a37b336af0d57ed58cd5
+  languageName: node
+  linkType: hard
+
+"react-imask@npm:^7.6.1":
+  version: 7.6.1
+  resolution: "react-imask@npm:7.6.1"
+  dependencies:
+    imask: "npm:^7.6.1"
+    prop-types: "npm:^15.8.1"
+  peerDependencies:
+    react: ">=0.14.0"
+  checksum: 10c0/48b8c234fb77e4d8b8446712695c63f2b0351a896b17623510a648408dd1b7ab506496124453a821528781b05fe2f5b04514f902e260f8b7f4486c972061da88
   languageName: node
   linkType: hard
 

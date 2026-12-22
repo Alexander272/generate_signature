@@ -29,24 +29,53 @@ const (
 
 // FieldSpec — доступное для привязки поле данных.
 type FieldSpec struct {
-	Key   string    `json:"key"`   // ключ в RenderContext.Values, напр. "email"
-	Label string    `json:"label"` // подпись в редакторе и форме заполнения
-	Group string    `json:"group"` // employee | company | block | template
-	Type  FieldType `json:"type"`
+	Key   string `json:"key"`   // ключ в RenderContext.Values, напр. "email"
+	Label string `json:"label"` // подпись в редакторе и форме заполнения (полная, чтобы было понятно)
+	// EmailLabel — короткая подпись для самой подписи (email): «Тел.:» вместо
+	// полного «Рабочий телефон». Не задана — используется Label.
+	EmailLabel string `json:"emailLabel,omitempty"`
+	// Default — значение по умолчанию: встроенный дефолт каталога (для
+	// company-полей), в ответе полей конкретного шаблона перекрывается
+	// общим значением шаблона (TemplateFieldsWithDefaults), чтобы форма
+	// могла предзаполнить его или не спрашивать поле вовсе.
+	Default string    `json:"default,omitempty"`
+	Group   string    `json:"group"` // employee | company | block | template
+	Type    FieldType `json:"type"`
 }
 
-// PredefinedFields — встроенные поля, значения которых предзаполняются из
-// RenderContext (Company/E/Block), но могут быть перекрыты Values.
+// PredefinedFields — встроенные поля для привязки; значения берутся из
+// Values, а для общих полей (группа company) — из DefaultValues шаблона,
+// если в строке значение пустое или отсутствует (см. MergeValues).
 var PredefinedFields = []FieldSpec{
-	{Key: "name", Label: "ФИО сотрудника", Group: "employee", Type: FieldString},
-	{Key: "position", Label: "Должность", Group: "employee", Type: FieldString},
-	{Key: "email", Label: "Email сотрудника", Group: "employee", Type: FieldEmail},
-	{Key: "phone", Label: "Рабочий телефон", Group: "employee", Type: FieldPhone},
-	{Key: "mobile", Label: "Мобильный телефон", Group: "employee", Type: FieldPhone},
-	{Key: "companyName", Label: "Название компании", Group: "company", Type: FieldString},
-	{Key: "companyWebsite", Label: "Сайт компании", Group: "company", Type: FieldURL},
-	{Key: "companyLogoUrl", Label: "Логотип компании", Group: "company", Type: FieldURL},
-	{Key: "blockTitle", Label: "Заголовок блока", Group: "block", Type: FieldString},
+	{Key: "name", Label: "ФИО сотрудника", EmailLabel: "ФИО:", Group: "employee", Type: FieldString},
+	{Key: "position", Label: "Должность", EmailLabel: "Должность:", Group: "employee", Type: FieldString},
+	// Email и телефон целиком не предзаполняем: в карточке это сегменты
+	// {local}@{domain} и {main} (доб. {ext}) со своими дефолтами в ParamSpec,
+	// на строку остаются только local/ext. Полные {{email}}/{{phone}} при
+	// необходимости подхватятся как пользовательские поля шаблона.
+	// {Key: "email", Label: "Email сотрудника", EmailLabel: "E-Mail:", Group: "employee", Type: FieldEmail},
+	{Key: "local", Label: "Имя ящика", Group: "employee", Type: FieldString},
+	// {Key: "phone", Label: "Рабочий телефон", EmailLabel: "Тел.:", Group: "employee", Type: FieldPhone},
+	{Key: "mobile", Label: "Мобильный телефон", EmailLabel: "Моб.тел.:", Group: "employee", Type: FieldPhone},
+	{Key: "ext", Label: "Добавочный", Group: "employee", Type: FieldPhone},
+	{Key: "companyName", Label: "Название компании", EmailLabel: "Компания:", Group: "company", Type: FieldString, Default: "ООО «Силур»"},
+	{Key: "companyWebsite", Label: "Сайт компании", EmailLabel: "Сайт:", Group: "company", Type: FieldURL, Default: "https://www.sealur.ru"},
+	{Key: "companyLogoUrl", Label: "Логотип компании", EmailLabel: "Логотип:", Group: "company",
+		Type: FieldURL, Default: "https://cloud.sealur.ru/index.php/s/jGrNdH68tcQqdHW/download"},
+}
+
+// emailLabelFor возвращает короткую подпись поля для подписи (email):
+// EmailLabel, а если не задана — Label; неизвестный ключ — fallback.
+func emailLabelFor(key, fallback string) string {
+	for _, f := range PredefinedFields {
+		if f.Key == key {
+			if f.EmailLabel != "" {
+				return f.EmailLabel
+			}
+			return f.Label
+		}
+	}
+	return fallback
 }
 
 func predefinedField(key string) (FieldSpec, bool) {
@@ -58,69 +87,63 @@ func predefinedField(key string) (FieldSpec, bool) {
 	return FieldSpec{}, false
 }
 
-// legacyExprs — старые expr-ссылки на поля структурного контекста
-// (их пишут пресеты: развёрнутое дерево identityCard). Отображаются на
-// ключи Values, чтобы один резолвер обслуживал и новые плейсхолдеры,
-// и легаси-привязки пресетов.
-var legacyExprs = []struct{ expr, key string }{
-	{".Company.LogoURL", "companyLogoUrl"},
-	{".Company.Website", "companyWebsite"},
-	{".Company.Name", "companyName"},
-	{".Block.Title", "blockTitle"},
-	{".E.Name", "name"},
-	{".E.Position", "position"},
-	{".E.Email", "email"},
-	{".E.Phone", "phone"},
-	{".E.Mobile", "mobile"},
-}
-
 var placeholderRe = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.\-]+)\s*\}\}`)
 
-// seededContext возвращает копию ctx с Values, предзаполненными из
-// структурных полей (E/Block). Явные Values имеют приоритет:
-// ключ, присутствующий в Values (даже с пустым значением), не перезаписывается.
-func seededContext(ctx models.RenderContext) models.RenderContext {
-	out := ctx
-	vals := make(map[string]any, len(ctx.Values))
-	for k, v := range ctx.Values {
-		vals[k] = v
-	}
-	seed := map[string]string{
-		"name":       ctx.E.Name,
-		"position":   ctx.E.Position,
-		"email":      ctx.E.Email,
-		"phone":      ctx.E.Phone,
-		"mobile":     ctx.E.Mobile,
-		"blockTitle": ctx.Block.Title,
-	}
-	for k, v := range seed {
-		if _, ok := vals[k]; !ok && v != "" {
-			vals[k] = v
-		}
-	}
-	out.Values = vals
-	return out
-}
-
 // resolveValue разрешает привязки полей в параметре кирпичика:
-// плейсхолдеры "{{ключ}}" — из Values, легаси-expr пресетов (".E.Email",
-// "mailto:.E.Email") — из тех же Values по legacyExprs. Отсутствующее или
-// пустое значение даёт пустую строку, поэтому строки с пустыми данными
-// скрываются (см. kvRow/textRow).
+// плейсхолдеры "{{ключ}}" — из Values. Отсутствующее или пустое значение
+// даёт пустую строку, поэтому строки с пустыми данными скрываются
+// (см. kvRow/textRow).
 func resolveValue(s string, ctx models.RenderContext) string {
 	if s == "" {
 		return s
 	}
+	hadEmpty := false
 	s = placeholderRe.ReplaceAllStringFunc(s, func(m string) string {
 		key := placeholderRe.FindStringSubmatch(m)[1]
-		return stringifyValue(ctx.Values[key])
-	})
-	for _, l := range legacyExprs {
-		if strings.Contains(s, l.expr) {
-			s = strings.ReplaceAll(s, l.expr, stringifyValue(ctx.Values[l.key]))
+		value := stringifyValue(ctx.Values[key])
+		if value == "" {
+			hadEmpty = true
 		}
+		return value
+	})
+	// Несколько переменных в одной строке ("{{position}} · {{companyName}}"):
+	// пустая переменная не должна оставлять висячий разделитель ("· Компания",
+	// "Должность ·", а при всех пустых — строку из одного разделителя,
+	// которая иначе не скрывается как пустая).
+	if hadEmpty {
+		s = cleanDanglingSeparators(s)
 	}
 	return s
+}
+
+// separatorTokens — токены-разделители между переменными в одной строке.
+var separatorTokens = map[string]bool{
+	"·": true, "•": true, "|": true, "/": true,
+	"—": true, "–": true, "-": true, ":": true, ";": true, ",": true,
+}
+
+// cleanDanglingSeparators убирает разделители-токены по краям строк и их
+// дубли после подстановки пустых значений. Работает построчно, чтобы
+// многострочный текст (дисклеймер) не терял переносы; вызывается только
+// когда хоть одна переменная была пустой, поэтому обычный текст с
+// пробелами и разделителями проходит без изменений.
+func cleanDanglingSeparators(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		parts := strings.Fields(line)
+		out := parts[:0]
+		for _, part := range parts {
+			if separatorTokens[part] && (len(out) == 0 || separatorTokens[out[len(out)-1]]) {
+				continue
+			}
+			out = append(out, part)
+		}
+		for len(out) > 0 && separatorTokens[out[len(out)-1]] {
+			out = out[:len(out)-1]
+		}
+		lines[i] = strings.Join(out, " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func stringifyValue(v any) string {
@@ -132,6 +155,31 @@ func stringifyValue(v any) string {
 	default:
 		return fmt.Sprint(t)
 	}
+}
+
+// MergeValues накладывает значения строки поверх общих значений шаблона
+// (Template.DefaultValues) и возвращает новую карту для рендера; исходные
+// карты не трогает. Общие значения — то, что одинаково для всех строк
+// шаблона (companyName, companyWebsite, companyLogoUrl): заполняются один
+// раз на шаблоне, а не в каждой строке/CSV. Непустое значение строки
+// побеждает; отсутствующее, nil или пустая (после обрезки пробелов)
+// строка значит «взять общее» — так ведут себя и CSV-строки без колонки,
+// и формы, отправляющие пустую строку. Следствие: намеренно «очистить»
+// общее значение в одной строке нельзя — для этого правят сам шаблон.
+// Всегда возвращает не-nil карту.
+func MergeValues(defaults, values map[string]any) map[string]any {
+	out := make(map[string]any, len(defaults)+len(values))
+	for k, v := range defaults {
+		if strings.TrimSpace(stringifyValue(v)) != "" {
+			out[k] = v
+		}
+	}
+	for k, v := range values {
+		if strings.TrimSpace(stringifyValue(v)) != "" {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // TemplateFields возвращает все поля данных, привязанные в шаблоне
@@ -161,11 +209,6 @@ func TemplateFields(blocks []models.TemplateBlock) []FieldSpec {
 		case string:
 			for _, m := range placeholderRe.FindAllStringSubmatch(t, -1) {
 				add(m[1])
-			}
-			for _, l := range legacyExprs {
-				if strings.Contains(t, l.expr) {
-					add(l.key)
-				}
 			}
 		case map[string]any:
 			keys := make([]string, 0, len(t))
@@ -205,6 +248,20 @@ func TemplateFields(blocks []models.TemplateBlock) []FieldSpec {
 		walkBlock(b)
 	}
 	return out
+}
+
+// TemplateFieldsWithDefaults — как TemplateFields, но каждой спецификации
+// проставлен Default из общих значений шаблона (пустая строка, если общего
+// значения нет). Так форма заполнения может предзаполнить общие поля или
+// скрыть их, а не спрашивать одно и то же в каждой строке.
+func TemplateFieldsWithDefaults(blocks []models.TemplateBlock, defaults map[string]any) []FieldSpec {
+	fields := TemplateFields(blocks)
+	for i := range fields {
+		if v, ok := defaults[fields[i].Key]; ok {
+			fields[i].Default = stringifyValue(v)
+		}
+	}
+	return fields
 }
 
 // AvailableFieldSpecs — список полей для пикера привязки в редакторе:

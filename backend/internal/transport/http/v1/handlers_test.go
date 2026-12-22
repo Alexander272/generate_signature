@@ -315,6 +315,54 @@ func TestPreviewRenderGenerateFlow(t *testing.T) {
 	}
 }
 
+// Общие значения шаблона: сохраняются при создании, отдаются в /fields и
+// подмешиваются на render/preview, когда в строке значения нет.
+func TestTemplateDefaultValuesFlow(t *testing.T) {
+	engine := newTestEngine(t)
+
+	rec := do(t, engine, http.MethodPost, "/api/v1/templates",
+		`{"name":"С общими значениями","defaultValues":{"companyName":"ООО «Силур»","companyWebsite":"https://sealur.ru"},"blocks":[
+			{"instanceId":"1","brick":"textRow","enabled":true,"config":{"text":"{{position}} · {{companyName}}"}},
+			{"instanceId":"2","brick":"kvRow","enabled":true,"config":{"label":"Сайт:","value":"{{companyWebsite}}","href":"{{companyWebsite}}"}}
+		]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	tpl := decodeData[models.Template](t, rec)
+	if tpl.DefaultValues["companyName"] != "ООО «Силур»" {
+		t.Fatalf("defaultValues not persisted: %+v", tpl.DefaultValues)
+	}
+
+	// Поля шаблона несут Default из общих значений.
+	rec = do(t, engine, http.MethodGet, "/api/v1/templates/"+tpl.ID.String()+"/fields", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("fields: %d %s", rec.Code, rec.Body.String())
+	}
+	fr := decodeData[fieldsResp](t, rec)
+	foundDefault := false
+	for _, f := range fr.Fields {
+		if f.Key == "companyName" && f.Default == "ООО «Силур»" {
+			foundDefault = true
+		}
+	}
+	if !foundDefault {
+		t.Errorf("companyName field default missing: %+v", fr.Fields)
+	}
+
+	// Render по id: в строке только должность — компания и сайт из шаблона.
+	rec = do(t, engine, http.MethodPost, "/api/v1/templates/"+tpl.ID.String()+"/render", `{"values":{"position":"Инженер"}}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ООО «Силур»") || !strings.Contains(rec.Body.String(), "https://sealur.ru") {
+		t.Fatalf("render with defaults: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Preview несохранённого шаблона принимает defaultValues черновика.
+	rec = do(t, engine, http.MethodPost, "/api/v1/preview",
+		`{"blocks":[{"instanceId":"1","brick":"textRow","enabled":true,"config":{"text":"{{position}} · {{companyName}}"}}],"values":{"position":"Менеджер"},"defaultValues":{"companyName":"ООО «Силур»"}}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ООО «Силур»") {
+		t.Fatalf("preview with defaults: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestSignatureDataCRUDAndErrors(t *testing.T) {
 	engine := newTestEngine(t)
 
@@ -444,7 +492,7 @@ func TestCSVImportBatchAndZip(t *testing.T) {
 func TestUngroupEndpoint(t *testing.T) {
 	engine := newTestEngine(t)
 
-	body := `{"block":{"instanceId":"id1","brick":"identityCard","enabled":true,"config":{"logoWidth":150}}}`
+	body := `{"block":{"instanceId":"id1","brick":"identityCard","enabled":true,"config":{"greeting":"С уважение,"}}}`
 	rec := do(t, engine, http.MethodPost, "/api/v1/ungroup", body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ungroup: %d %s", rec.Code, rec.Body.String())

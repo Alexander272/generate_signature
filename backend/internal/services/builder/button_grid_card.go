@@ -36,16 +36,7 @@ func renderButtonGridCard(ctx models.RenderContext, blk models.TemplateBlock, _ 
 		return "", err
 	}
 	title := resolveValue(cfg.Title, ctx)
-	if title == "" {
-		title = ctx.Block.Title
-	}
 	items := cfg.Items
-	if len(items) == 0 && len(ctx.Block.Items) > 0 {
-		items = make([]models.GridButtonItem, 0, len(ctx.Block.Items))
-		for _, it := range ctx.Block.Items {
-			items = append(items, models.GridButtonItem{Text: it.Text, Href: it.Href})
-		}
-	}
 	return string(buttonGridCard(ctx.Theme, title, items)), nil
 }
 

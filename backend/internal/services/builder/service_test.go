@@ -48,16 +48,7 @@ func TestSpecsOrderAndLevels(t *testing.T) {
 
 func TestCompileTemplateBlocksAndRows(t *testing.T) {
 	svc := mustService(t)
-	ctx := models.RenderContext{
-		Theme: models.DefaultTheme(),
-		E:     models.EmployeeData{Email: "ivanov@sealur.ru"},
-		Block: models.BlockData{Title: "Ресурсы", Items: []models.NumberedItem{{Text: "Портал", Href: "https://portal.sealur.ru"}}},
-		Values: map[string]any{
-			"companyName":    "ООО «Силур»",
-			"companyWebsite": "https://sealur.ru",
-			"companyLogoUrl": "https://sealur.ru/logo.png",
-		},
-	}
+	ctx := models.RenderContext{Theme: models.DefaultTheme()}
 	blocks := []models.TemplateBlock{
 		{InstanceID: "a", Brick: "identityCard", Enabled: true},
 		{InstanceID: "b", Brick: "textRow", Enabled: true, Config: map[string]any{"text": "Офис <Москва>"}},
@@ -70,7 +61,7 @@ func TestCompileTemplateBlocksAndRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileTemplate: %v", err)
 	}
-	for _, want := range []string{"ivanov@sealur.ru", "Ресурсы", "Портал", "Офис &lt;Москва&gt;"} {
+	for _, want := range []string{"ivanov@sealur.ru", "Офис &lt;Москва&gt;", "С уважением,"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q\n%s", want, out)
 		}

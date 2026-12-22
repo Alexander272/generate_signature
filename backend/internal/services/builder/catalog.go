@@ -37,7 +37,21 @@ const (
 	ParamColor    ParamType = "color"     // используется редактором темы (BlockTheme), не параметрами кирпичиков
 	ParamFieldRef ParamType = "field_ref" // привязка к полю сотрудника/компании/блока
 	ParamItems    ParamType = "items"     // список элементов (для карточек/сеток)
+	ParamGroup    ParamType = "group"     // один вложенный объект связанных полей (не список)
 )
+
+// ParamSegmentSpec — один редактируемый кусок сегментного параметра
+// (см. ParamSpec.Template): вводится отдельным полем в общей рамке,
+// значение собирается шаблоном в одну строку конфига.
+type ParamSegmentSpec struct {
+	Name          string `json:"name"` // ключ сегмента в шаблоне: {name}
+	Label         string `json:"label,omitempty"`
+	AllowFieldRef bool   `json:"allowFieldRef,omitempty"` // AllowFieldRef разрешает пользователю выбрать поле данных вместо фиксированной строки
+	Default       string `json:"default,omitempty"`       // предзаполненное значение сегмента (можно менять)
+	Placeholder   string `json:"placeholder,omitempty"`
+	Mask          string `json:"mask,omitempty"` // IMask-паттерн сегмента, напр. +7 (000) 000-00-00
+	Flex          int    `json:"flex,omitempty"` // относительная ширина сегмента в рамке (по умолчанию 1)
+}
 
 type ParamSpec struct {
 	Name        string    `json:"name"`
@@ -47,11 +61,27 @@ type ParamSpec struct {
 	Default     any       `json:"default,omitempty"`
 	Placeholder string    `json:"placeholder,omitempty"`
 	Help        string    `json:"help,omitempty"`
+	// Mask — IMask-паттерн значения параметра целиком (0 — цифра):
+	// пользователю не нужно форматировать телефон вручную.
+	Mask string `json:"mask,omitempty"`
+	// Template собирает значение из сегментов: "{local}@{domain}",
+	// необязательные части — в квадратных скобках: "{main}[ (доб. {ext})]"
+	// (группа выпадает из сборки, если все её сегменты пустые).
+	// Используется вместе с Segments; сегменты без дефолта остаются пустыми,
+	// предзаполненные (Default) можно править. Рендерится сегментными полями
+	// в одной рамке (литералы шаблона между ними — как «единицы» в макете).
+	Template string             `json:"template,omitempty"`
+	Segments []ParamSegmentSpec `json:"segments,omitempty"`
 	// AllowFieldRef разрешает пользователю выбрать поле данных вместо фиксированной строки
 	AllowFieldRef bool `json:"allowFieldRef,omitempty"`
 	// ItemFields описывает элемент списка для ParamItems: по ним фронт
 	// строит редактор пунктов/кнопок (текст, ссылка, номер…).
+	// Значение параметра — массив объектов: [{...}, {...}].
 	ItemFields []ParamSpec `json:"itemFields,omitempty"`
+	// Fields описывает вложенные поля для ParamGroup. Значение параметра —
+	// один объект: {"src": "...", "href": "..."}, а не массив (в отличие от
+	// ItemFields у ParamItems), поэтому это отдельное поле, а не переиспользование.
+	Fields []ParamSpec `json:"fields,omitempty"`
 }
 
 type BrickSpec struct {

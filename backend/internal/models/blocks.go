@@ -2,16 +2,10 @@ package models
 
 // Модели данных для рендера.
 // Отдельной структуры компании больше нет: её поля (companyName,
-// companyWebsite, companyLogoUrl) — обычные ключи Values, заполняемые
-// пользователем/CSV наравне с остальными данными сотрудника.
-
-type EmployeeData struct {
-	Name     string `json:"name"`
-	Position string `json:"position"`
-	Email    string `json:"email"`
-	Phone    string `json:"phone"`
-	Mobile   string `json:"mobile"`
-}
+// companyWebsite, companyLogoUrl) — обычные ключи Values. Но значения,
+// одинаковые для всех сотрудников шаблона, заполняются один раз в
+// Template.DefaultValues и подмешиваются под строку на рендере
+// (builder.MergeValues); в каждой строке/CSV их повторять не нужно.
 
 type NumberedItem struct {
 	Num  string `json:"num"`
@@ -24,20 +18,12 @@ type GridButtonItem struct {
 	Href string `json:"href"`
 }
 
-type BlockData struct {
-	Title string         `json:"title"`
-	Items []NumberedItem `json:"items"`
-}
-
 type RenderContext struct {
 	Theme Theme
-	E     EmployeeData
-	Block BlockData
 	// Values — заполненные пользователем данные строки/профиля по ключам
 	// полей (см. builder.PredefinedFields и builder.TemplateFields):
-	// {"email": "...", "fullName": "..."}. Привязки в конфигах кирпичиков
-	// ("{{email}}") разрешаются из них; явные значения имеют приоритет над
-	// полями E/Block, которые подмешиваются как предзаполнение.
+	// {"email": "...", "fullName": "..."}. Привязки в конфигах
+	// ("{{email}}") разрешаются из них.
 	Values map[string]any
 }
 
@@ -52,11 +38,33 @@ type TemplateBlock struct {
 	Columns [][]TemplateBlock `json:"columns,omitempty"`
 }
 
-// Компилятор декларативных шаблонов (список блоков из JSONB)
+// Компайлер декларативных шаблонов (список блоков из JSONB)
+//
+// Logo — группа полей логотипа (ParamGroup в identityCardDef): в конфиге
+// блока лежит вложенным объектом {"logo":{...}}, а не плоскими ключами.
+type LogoConfig struct {
+	Src   string `json:"src"`
+	Href  string `json:"href"`
+	Alt   string `json:"alt"`
+	Width int    `json:"width"`
+}
+
+// BaseConfig — группа «Основная информация» (ParamGroup в identityCardDef):
+// вложенный объект {"base":{...}} с текстами строк карточки.
+type BaseConfig struct {
+	Name           string `json:"name"`
+	Position       string `json:"position"`
+	CompanyName    string `json:"companyName"`
+	Phone          string `json:"phone"`
+	Mobile         string `json:"mobile"`
+	Email          string `json:"email"`
+	CompanyWebsite string `json:"companyWebsite"`
+}
+
 type SideCardConfig struct {
-	LogoWidth int    `json:"logoWidth"`
-	Greeting  string `json:"greeting"`
-	Title     string `json:"title"`
+	Logo     LogoConfig `json:"logo"`
+	Base     BaseConfig `json:"base"`
+	Greeting string     `json:"greeting"`
 }
 
 type NumberedCardConfig struct {
