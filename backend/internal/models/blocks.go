@@ -7,8 +7,9 @@ package models
 // Template.DefaultValues и подмешиваются под строку на рендере
 // (builder.MergeValues); в каждой строке/CSV их повторять не нужно.
 
+// NumberedItem — пункт нумерованного списка. Номер не хранится: рендер
+// проставляет его по порядку видимых пунктов (01, 02, …).
 type NumberedItem struct {
-	Num  string `json:"num"`
 	Text string `json:"text"`
 	Href string `json:"href"`
 }
@@ -52,11 +53,16 @@ type LogoConfig struct {
 // BaseConfig — группа «Основная информация» (ParamGroup в identityCardDef):
 // вложенный объект {"base":{...}} с текстами строк карточки.
 type BaseConfig struct {
-	Name           string `json:"name"`
-	Position       string `json:"position"`
-	CompanyName    string `json:"companyName"`
-	Phone          string `json:"phone"`
-	Mobile         string `json:"mobile"`
+	Name        string `json:"name"`
+	Position    string `json:"position"`
+	CompanyName string `json:"companyName"`
+	Phone       string `json:"phone"`
+	Mobile      string `json:"mobile"`
+	// Иконки мессенджеров у мобильного номера (как флажки в оригинальной
+	// программе): bool литерал — иконка в шаблоне для всех, строка
+	// "{{hasTelegram}}" — по значению поля в данных строки (builder.resolveBool).
+	HasTelegram    any    `json:"hasTelegram"`
+	HasWhatsApp    any    `json:"hasWhatsApp"`
 	Email          string `json:"email"`
 	CompanyWebsite string `json:"companyWebsite"`
 }

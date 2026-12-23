@@ -22,15 +22,18 @@ export const exactFieldKey = (value: string): string | null => {
 interface Props {
 	value: string
 	placeholder?: string
+	/** Многострочный ввод (textarea): переносы строк в значении значимы. */
+	multiline?: boolean
 	allowFieldRef: boolean
 	fields: FieldSpec[]
 	onChange: (value: string) => void
 	sx?: SxProps<Theme>
 }
 
-export const FieldRefTextField: FC<Props> = ({ value, placeholder, allowFieldRef, fields, onChange, sx }) => {
+export const FieldRefTextField: FC<Props> = ({ value, placeholder, multiline, allowFieldRef, fields, onChange, sx }) => {
 	const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-	const inputRef = useRef<HTMLInputElement>(null)
+	// Реф на носитель текста: input в обычном режиме, textarea в multiline.
+	const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
 
 	const boundKey = exactFieldKey(value)
 	const boundField = boundKey ? fields.find(f => f.key === boundKey) : undefined
@@ -56,8 +59,8 @@ export const FieldRefTextField: FC<Props> = ({ value, placeholder, allowFieldRef
 				sx={[
 					theme => ({
 						display: 'flex',
-						alignItems: 'center',
-						gap: 1,
+						// У textarea текст начинается сверху, привязанное поле — одна строка по центру.
+						alignItems: multiline && !boundKey ? 'flex-start' : 'center',
 						width: '100%',
 						boxSizing: 'border-box',
 						// Точные размеры и отступы TextField (variant="outlined", size="small")
@@ -94,7 +97,7 @@ export const FieldRefTextField: FC<Props> = ({ value, placeholder, allowFieldRef
 			>
 				{boundKey ? (
 					<>
-						<DatabaseIcon sx={{ fontSize: 16, color: 'primary.main', flexShrink: 0 }} />
+						<DatabaseIcon sx={{ fontSize: 16, color: 'primary.main', flexShrink: 0, mr: 0.5 }} />
 						<Typography
 							noWrap
 							sx={{
@@ -107,12 +110,12 @@ export const FieldRefTextField: FC<Props> = ({ value, placeholder, allowFieldRef
 							{boundField?.label ?? boundKey}
 						</Typography>
 						<Tooltip title='Сменить поле'>
-							<IconButton size='small' onClick={openMenu} sx={{ p: 0.5 }}>
+							<IconButton onClick={openMenu} sx={{ flexShrink: 0 }}>
 								<DatabaseIcon sx={{ fontSize: 16 }} />
 							</IconButton>
 						</Tooltip>
 						<Tooltip title='Отвязать, ввести текстом'>
-							<IconButton size='small' onClick={() => onChange('')} sx={{ p: 0.5, mr: -0.75 }}>
+							<IconButton onClick={() => onChange('')} sx={{ mr: -0.75, flexShrink: 0 }}>
 								<XIcon sx={{ fontSize: 16 }} />
 							</IconButton>
 						</Tooltip>
@@ -121,13 +124,20 @@ export const FieldRefTextField: FC<Props> = ({ value, placeholder, allowFieldRef
 					<InputBase
 						fullWidth
 						inputRef={inputRef}
+						multiline={multiline}
+						minRows={multiline ? 4 : undefined}
 						placeholder={placeholder}
 						value={value}
 						onChange={e => onChange(e.target.value)}
 						sx={{
-							// Дефолтный шрифт InputBase совпадает с TextField (1rem / body1)
+							// Дефолтный шрифт InputBase совпадает с TextField (1rem / body1);
+							// textarea в multiline — тот же носитель текста.
 							'& input': {
 								p: 0,
+							},
+							'& textarea': {
+								p: 0,
+								resize: 'vertical',
 							},
 						}}
 						endAdornment={

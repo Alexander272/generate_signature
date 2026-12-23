@@ -234,7 +234,13 @@ type generateRequest struct {
 }
 
 // preview рендерит несохранённый шаблон по черновым значениям — в БД
-// ничего не пишет.
+// ничего не пишет. Поля без явного значения добиваются демо-значениями
+// бэка (SampleValuesFor): превью конструктора показывает все строки и
+// bool-привязки (напр. иконки мессенджеров), а фронт демо-данные не знает.
+// Слои (слабый → сильный): демо < DefaultValues черновика < Values;
+// пустое значение слоя не перекрывает нижний (MergeValues), явный
+// false у bool — перекрывает ("false" непусто). Реальный /render и
+// generation демо НЕ подмешивают.
 func (h *Handlers) preview(c *gin.Context) {
 	var req previewRequest
 	if err := utils.BindJSON(c, &req); err != nil {
@@ -246,7 +252,8 @@ func (h *Handlers) preview(c *gin.Context) {
 		return
 	}
 
-	html, err := h.builder.Preview(models.DefaultTheme(), req.Blocks, builder.MergeValues(req.DefaultValues, req.Values))
+	values := builder.MergeValues(builder.SampleValuesFor(req.Blocks), builder.MergeValues(req.DefaultValues, req.Values))
+	html, err := h.builder.Preview(models.DefaultTheme(), req.Blocks, values)
 	if err != nil {
 		utils.SendError(c, err)
 		return

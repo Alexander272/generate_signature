@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/Alexander272/generate_signature/backend/internal/models"
@@ -86,10 +87,12 @@ func (s *Service) GenerateOne(ctx context.Context, templateID uuid.UUID, key str
 	return key, nil
 }
 
-// GenerateBatch генерирует подписи по всем строкам. Ключ файла выводится
-// из значения поля keyField (slug); пустой keyField — из email/name.
-// Дубли ключей внутри пачки получают суффиксы -2, -3…; ошибки по отдельным
-// строкам не прерывают пачку, а собираются в Failed.
+// GenerateBatch генерирует подписи по всем строкам. Ключ файла — slug от
+// email сотрудника: по нему подписи потом забирает Thunderbird-плагин.
+// Для сегментной почты ({local}@домен) email синтезируется из local и
+// домена шаблона (см. deriveKey/emailDomainFromBlocks). Дубли ключей
+// внутри пачки получают суффиксы -2, -3…; ошибки по отдельным строкам не
+// прерывают пачку, а собираются в Failed.
 func (s *Service) GenerateBatch(ctx context.Context, templateID uuid.UUID, rows []Row, keyField string) (*BatchResult, error) {
 	result := &BatchResult{
 		TemplateID: templateID,
@@ -97,9 +100,17 @@ func (s *Service) GenerateBatch(ctx context.Context, templateID uuid.UUID, rows 
 		Failed:     []Failure{},
 	}
 
+	// Домен для синтеза email из local берём из блоков шаблона один раз на
+	// пачку; недоступный шаблон — не фатально: строки и так упадут на
+	// рендере по отдельности, а без домена deriveKey деградирует к local.
+	emailDomain := ""
+	if tpl, err := s.templates.GetByID(ctx, templateID); err == nil && tpl != nil {
+		emailDomain = emailDomainFromBlocks(tpl.Blocks)
+	}
+
 	seen := map[string]bool{}
 	for i, row := range rows {
-		key := deriveKey(row.Values, keyField)
+		key := deriveKey(row.Values, keyField, emailDomain)
 		if key == "" {
 			result.Failed = append(result.Failed, Failure{
 				Index:           i,
@@ -216,16 +227,33 @@ func (s *Service) render(ctx context.Context, templateID uuid.UUID, values map[s
 	return html, nil
 }
 
-func deriveKey(values map[string]any, keyField string) string {
+// deriveKey выводит ключ файла (slug). Приоритет — email сотрудника:
+// по нему Thunderbird-плагин потом находит подпись. Если в строке только
+// local (сегментная почта карточки), email синтезируется как local@domain,
+// где domain — из шаблона (emailDomainFromBlocks). keyField="local" при
+// этом напрямую НЕ используется: slug от голого local не совпадёт с
+// поиском по полному email.
+func deriveKey(values map[string]any, keyField string, emailDomain string) string {
 	candidates := []string{}
-	if keyField != "" {
+	if keyField != "" && keyField != "local" {
 		candidates = append(candidates, anyToString(values[keyField]))
 	}
-	for _, k := range []string{"email", "name", "fullName", "companyName"} {
+	if v := strings.TrimSpace(anyToString(values["email"])); v != "" {
+		candidates = append(candidates, v)
+	}
+	local := strings.TrimSpace(anyToString(values["local"]))
+	if local != "" && emailDomain != "" {
+		candidates = append(candidates, local+"@"+emailDomain)
+	}
+	for _, k := range []string{"name", "fullName", "companyName"} {
 		v := anyToString(values[k])
 		if v != "" {
 			candidates = append(candidates, v)
 		}
+	}
+	// Голый local — последний фолбэк, когда домен из шаблона не извлёкся.
+	if local != "" {
+		candidates = append(candidates, local)
 	}
 	for _, c := range candidates {
 		if slug := Slugify(c); slug != "" {
@@ -233,6 +261,82 @@ func deriveKey(values map[string]any, keyField string) string {
 		}
 	}
 	return ""
+}
+
+// emailDomainFromBlocks ищет в конфигах блоков шаблон сегментной почты
+// "{{local}}@домен" (у identityCard — собранное значение base.email, у
+// разгруппированного дерева — value/href вида "mailto:{{local}}@домен")
+// и возвращает домен. Нет такого шаблона — пустая строка.
+func emailDomainFromBlocks(blocks []models.TemplateBlock) string {
+	var fromValue func(v any) string
+	fromValue = func(v any) string {
+		switch t := v.(type) {
+		case string:
+			return domainFromLocalTemplate(t)
+		case map[string]any:
+			keys := make([]string, 0, len(t))
+			for k := range t {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if d := fromValue(t[k]); d != "" {
+					return d
+				}
+			}
+		case []any:
+			for _, item := range t {
+				if d := fromValue(item); d != "" {
+					return d
+				}
+			}
+		}
+		return ""
+	}
+	var fromBlock func(b models.TemplateBlock) string
+	fromBlock = func(b models.TemplateBlock) string {
+		if d := fromValue(b.Config); d != "" {
+			return d
+		}
+		for _, col := range b.Columns {
+			for _, child := range col {
+				if d := fromBlock(child); d != "" {
+					return d
+				}
+			}
+		}
+		return ""
+	}
+	for _, b := range blocks {
+		if d := fromBlock(b); d != "" {
+			return d
+		}
+	}
+	return ""
+}
+
+// domainFromLocalTemplate распознаёт "{{local}}@домен" (с необязательным
+// префиксом mailto:): левая часть после удаления пробелов — ровно
+// плейсхолдер local, правая — литеральный домен без плейсхолдеров.
+func domainFromLocalTemplate(s string) string {
+	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "mailto:"))
+	at := strings.LastIndex(s, "@")
+	if at <= 0 || at == len(s)-1 {
+		return ""
+	}
+	if strings.ReplaceAll(s[:at], " ", "") != "{{local}}" {
+		return ""
+	}
+	domain := strings.ToLower(strings.TrimSpace(s[at+1:]))
+	if domain == "" || strings.Contains(domain, "{{") || !strings.Contains(domain, ".") {
+		return ""
+	}
+	for _, r := range domain {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' {
+			return ""
+		}
+	}
+	return domain
 }
 
 func anyToString(v any) string {

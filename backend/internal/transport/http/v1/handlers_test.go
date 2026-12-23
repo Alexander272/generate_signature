@@ -189,8 +189,9 @@ func do(t *testing.T, engine *gin.Engine, method, path, body string) *httptest.R
 }
 
 type bricksResp struct {
-	Bricks []builder.BrickSpec `json:"bricks"`
-	Fields []builder.FieldSpec `json:"fields"`
+	Bricks        []builder.BrickSpec `json:"bricks"`
+	Fields        []builder.FieldSpec `json:"fields"`
+	ThemeDefaults models.Theme        `json:"themeDefaults"`
 }
 
 type fieldsResp struct {
@@ -220,6 +221,9 @@ func TestBricksAndTemplateFlow(t *testing.T) {
 	bricks := decodeData[bricksResp](t, rec)
 	if len(bricks.Bricks) == 0 || len(bricks.Fields) == 0 {
 		t.Fatalf("empty catalog: %+v", bricks)
+	}
+	if want := models.DefaultTheme(); bricks.ThemeDefaults != want {
+		t.Errorf("themeDefaults = %+v, want DefaultTheme %+v", bricks.ThemeDefaults, want)
 	}
 
 	// Создание шаблона с невалидным кирпичиком — 400 до репозитория.
@@ -312,6 +316,38 @@ func TestPreviewRenderGenerateFlow(t *testing.T) {
 	rec = do(t, engine, http.MethodGet, "/api/v1/signatures/missing-key", "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("missing signature: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// /preview без явных значений добивает демо-значения бэка (SampleValuesFor):
+// bool-привязка к полю строки показывает иконки мессенджеров, а явный
+// false в values их прячет. Реальный /render демо не подмешивает.
+func TestPreviewUsesBackendSamples(t *testing.T) {
+	engine := newTestEngine(t)
+	blocks := `[{"instanceId":"1","brick":"kvRow","enabled":true,"config":{"label":"Моб.тел.:","value":"{{mobile}}","hasTelegram":"{{hasTelegram}}","hasWhatsApp":"{{hasWhatsApp}}"}}]`
+
+	rec := do(t, engine, http.MethodPost, "/api/v1/preview", `{"blocks":`+blocks+`}`)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "+7 (999) 999-99-99") || !strings.Contains(body, "cdn.simpleicons.org/telegram") || !strings.Contains(body, "cdn.simpleicons.org/whatsapp") {
+		t.Fatalf("preview without values (samples): %d %s", rec.Code, body)
+	}
+
+	rec = do(t, engine, http.MethodPost, "/api/v1/preview",
+		`{"blocks":`+blocks+`,"values":{"mobile":"+7 (900) 111-22-33","hasTelegram":false,"hasWhatsApp":false}}`)
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "+7 (900) 111-22-33") || strings.Contains(body, "cdn.simpleicons.org") {
+		t.Fatalf("preview with explicit false must hide icons: %d %s", rec.Code, body)
+	}
+
+	// /render сохранённого шаблона демо не знает: без значений строка пуста.
+	rec = do(t, engine, http.MethodPost, "/api/v1/templates", `{"name":"Без демо","blocks":`+blocks+`}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	tpl := decodeData[models.Template](t, rec)
+	rec = do(t, engine, http.MethodPost, "/api/v1/templates/"+tpl.ID.String()+"/render", `{"values":{}}`)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "999-99-99") || strings.Contains(rec.Body.String(), "cdn.simpleicons.org") {
+		t.Fatalf("render must not use samples: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

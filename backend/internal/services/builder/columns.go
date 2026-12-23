@@ -21,6 +21,8 @@ func twoColumnsDef() BrickDefinition {
 			Category:    "layout",
 			Kind:        KindStandaloneBlock,
 			Level:       LevelAdvanced,
+			// Свои поля — разделитель и шаг; font/text каскадируются детям-строкам.
+			ThemeFields: []string{"dividerColor", "spacingPx", "textColor", "fontStack"},
 			Params: []ParamSpec{
 				{Name: "gapPx", Label: "Отступ между колонками (px)", Type: ParamInt, Help: "Пусто — двойной шаг темы"},
 			},

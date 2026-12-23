@@ -1,13 +1,13 @@
 import { useEffect, type FC } from 'react'
 import { Button, Paper, Stack, Tooltip, Typography } from '@mui/material'
+import { Edit2Icon, PlusIcon, SaveIcon } from 'lucide-mui'
 
 import type { Template } from '@/features/templates/types/template'
+import type { BrickLevel } from '@/features/templates/types/brick'
+import { useDialog } from '@/features/dialog/useDialog'
 import { useGetTemplatesQuery } from '@/features/templates/api/templateApiSlice'
 import { TemplateSelect } from '@/features/templates/components/TemplateSelect'
 import { SegmentedToggleGroup } from '@/components/SegmentedToggleGroup/SegmentedToggleGroup'
-import { useDialog } from '@/features/dialog/useDialog'
-import type { BrickLevel } from '@/features/templates/types/brick'
-import { Edit2Icon, PlusIcon, SaveIcon } from 'lucide-mui'
 import { StatusBadge } from '@/components/StatusBadge/StatusBadge'
 
 const segmentOptions: { value: BrickLevel; label: string }[] = [
@@ -21,9 +21,14 @@ type Props = {
 	/** Выбранный шаблон держит страница (она же монтирует TemplateFormDialog и получает onSuccess). */
 	template?: Template
 	onTemplateChange: (template: Template | undefined) => void
+	/** Сохранить черновик блоков в выбранный шаблон (страница владеет черновиком). */
+	onSave?: () => void
+	saving?: boolean
+	/** Черновик отличается от сохранённого шаблона — кнопка акцентируется. */
+	dirty?: boolean
 }
 
-export const Header: FC<Props> = ({ mode, setMode, template, onTemplateChange }) => {
+export const Header: FC<Props> = ({ mode, setMode, template, onTemplateChange, onSave, saving, dirty }) => {
 	const { data: templates } = useGetTemplatesQuery({})
 
 	// Модалка шаблона — глобальный вариант 'templateForm' (features/dialog):
@@ -79,9 +84,26 @@ export const Header: FC<Props> = ({ mode, setMode, template, onTemplateChange })
 				<SegmentedToggleGroup value={mode} onChange={setMode} options={segmentOptions} />
 
 				<Stack>
-					<Button variant='outlined' sx={{ height: 40 }}>
-						<SaveIcon sx={{ fontSize: 16, mr: 1 }} /> Сохранить
-					</Button>
+					<Tooltip
+						title={
+							!template
+								? 'Сначала создайте шаблон'
+								: dirty
+									? 'Сохранить правки блоков (Ctrl+S)'
+									: 'Нет несохранённых правок'
+						}
+					>
+						<span>
+							<Button
+								variant={'outlined'}
+								sx={{ height: 40 }}
+								disabled={!template || !dirty || saving}
+								onClick={onSave}
+							>
+								<SaveIcon sx={{ fontSize: 16, mr: 1 }} /> {saving ? 'Сохранение…' : 'Сохранить'}
+							</Button>
+						</span>
+					</Tooltip>
 				</Stack>
 			</Stack>
 		</Paper>

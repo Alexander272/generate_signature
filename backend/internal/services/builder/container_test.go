@@ -73,7 +73,7 @@ func TestIdentityCardEqualsUngrouped(t *testing.T) {
 }
 
 // Группа logo (ParamGroup): значения из вложенного объекта конфига должны
-// попасть в logoRow развёрнутого дерева.
+// попасть в bannerRow (фиксированная ширина) развёрнутого дерева.
 func TestIdentityCardLogoGroup(t *testing.T) {
 	svc := mustService(t)
 
@@ -97,12 +97,12 @@ func TestIdentityCardLogoGroup(t *testing.T) {
 		t.Fatalf("Ungroup: %v", err)
 	}
 	logo := tree.Columns[0][0]
-	if logo.Brick != "logoRow" {
-		t.Fatalf("logo brick = %q, want logoRow", logo.Brick)
+	if logo.Brick != "bannerRow" {
+		t.Fatalf("logo brick = %q, want bannerRow", logo.Brick)
 	}
-	// DecodeConfig в logoRow работает через JSON, числа придут float64 — сравниваем через рендер ниже.
+	// DecodeConfig в bannerRow работает через JSON, числа придут float64 — сравниваем через рендер ниже.
 	if logo.Config["src"] != "https://example.com/my-logo.png" || logo.Config["href"] != "https://example.com/" || logo.Config["alt"] != "Мой логотип" {
-		t.Errorf("logoRow config = %+v, want grouped logo values", logo.Config)
+		t.Errorf("bannerRow config = %+v, want grouped logo values", logo.Config)
 	}
 
 	out, err := svc.CompileTemplate(models.DefaultTheme(), []models.TemplateBlock{preset}, models.RenderContext{Theme: models.DefaultTheme()})
@@ -113,6 +113,36 @@ func TestIdentityCardLogoGroup(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("render does not contain %q\n%s", want, out)
 		}
+	}
+}
+
+// bannerRow — единственный медиа-блок: без ширины картинка во всю ширину,
+// с шириной — фиксированного размера (бывший logoRow).
+func TestBannerRowWidthModes(t *testing.T) {
+	svc := mustService(t)
+	render := func(config map[string]any) string {
+		out, err := svc.Preview(models.DefaultTheme(), []models.TemplateBlock{
+			{InstanceID: "b1", Brick: "bannerRow", Enabled: true, Config: config},
+		}, map[string]any{})
+		if err != nil {
+			t.Fatalf("preview: %v", err)
+		}
+		return out
+	}
+
+	full := render(map[string]any{"src": "https://example.com/banner.png", "alt": "баннер"})
+	if !strings.Contains(full, `width="100%"`) {
+		t.Errorf("banner without width must be full-width\n%s", full)
+	}
+
+	fixed := render(map[string]any{"src": "https://example.com/logo.png", "alt": "лого", "width": 140})
+	if !strings.Contains(fixed, `width="140"`) || strings.Contains(fixed, `width="100%"`) {
+		t.Errorf("banner with width must be fixed-width\n%s", fixed)
+	}
+
+	// Старого кирпича logoRow в каталоге больше нет.
+	if _, ok := svc.Get("logoRow"); ok {
+		t.Error("logoRow still registered, want removed (merged into bannerRow)")
 	}
 }
 
@@ -352,6 +382,103 @@ func TestKVRowSelfLinkTrimsScheme(t *testing.T) {
 	}
 }
 
+// Флажки мессенджеров карточки: иконки по внешним URL (константы rows.go)
+// появляются после мобильного — в том же порядке, что в оригинале
+// (Telegram, затем WhatsApp); без флажков их нет.
+func TestIdentityCardMessengerIcons(t *testing.T) {
+	svc := mustService(t)
+
+	presetWith := func(base map[string]any) models.TemplateBlock {
+		return models.TemplateBlock{
+			InstanceID: "id1", Brick: "identityCard", Enabled: true,
+			Config: map[string]any{"base": base},
+		}
+	}
+
+	out, err := svc.Preview(models.DefaultTheme(), []models.TemplateBlock{presetWith(map[string]any{
+		"mobile":      "+7 (900) 111-22-33",
+		"hasTelegram": true,
+		"hasWhatsApp": true,
+	})}, map[string]any{})
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	for _, want := range []string{
+		`src="` + telegramIconURL + `"`,
+		`alt="Telegram"`,
+		`src="` + whatsappIconURL + `"`,
+		`alt="WhatsApp"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("render does not contain messenger icon %q\n%s", want, out)
+		}
+	}
+	if strings.Index(out, "Telegram") > strings.Index(out, "WhatsApp") {
+		t.Errorf("Telegram icon must come before WhatsApp\n%s", out)
+	}
+	if !strings.Contains(out, "+7 (900) 111-22-33") {
+		t.Errorf("mobile number missing next to icons\n%s", out)
+	}
+
+	// Без флажков иконок нет.
+	out, err = svc.Preview(models.DefaultTheme(), []models.TemplateBlock{presetWith(map[string]any{
+		"mobile": "+7 (900) 111-22-33",
+	})}, map[string]any{})
+	if err != nil {
+		t.Fatalf("preview no flags: %v", err)
+	}
+	if strings.Contains(out, telegramIconURL) || strings.Contains(out, whatsappIconURL) {
+		t.Errorf("icons rendered without flags\n%s", out)
+	}
+
+	// Ungroup переносит флажки в kvRow дерева.
+	tree, err := svc.Ungroup(presetWith(map[string]any{"mobile": "x", "hasTelegram": true}))
+	if err != nil {
+		t.Fatalf("Ungroup: %v", err)
+	}
+	mobileRow := tree.Columns[1][4].Config
+	if mobileRow["hasTelegram"] != true || (mobileRow["hasWhatsApp"] != nil && mobileRow["hasWhatsApp"] != false) {
+		t.Errorf("mobile kvRow config = %+v, want hasTelegram=true hasWhatsApp=false/nil", mobileRow)
+	}
+
+	// Привязка к данным строки: иконка только у тех, у кого флаг включён
+	// ("некоторым это нужно, а некоторым нет").
+	bound := presetWith(map[string]any{
+		"mobile":      "+7 (900) 111-22-33",
+		"hasTelegram": "{{hasTelegram}}",
+		"hasWhatsApp": "{{hasWhatsApp}}",
+	})
+	cases := []struct {
+		name    string
+		values  map[string]any
+		want    []string
+		notWant []string
+	}{
+		{"оба флага в данных", map[string]any{"hasTelegram": true, "hasWhatsApp": "true"}, []string{telegramIconURL, whatsappIconURL}, nil},
+		{"только telegram строкой из CSV", map[string]any{"hasTelegram": "1"}, []string{telegramIconURL}, []string{whatsappIconURL}},
+		{"флаги выключены", map[string]any{"hasTelegram": false, "hasWhatsApp": "false"}, nil, []string{telegramIconURL, whatsappIconURL}},
+		{"данных нет", map[string]any{}, nil, []string{telegramIconURL, whatsappIconURL}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := svc.Preview(models.DefaultTheme(), []models.TemplateBlock{bound}, tc.values)
+			if err != nil {
+				t.Fatalf("preview: %v", err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("render does not contain %q for values %+v\n%s", want, tc.values, out)
+				}
+			}
+			for _, notWant := range tc.notWant {
+				if strings.Contains(out, notWant) {
+					t.Errorf("render contains %q for values %+v, иконки не должно быть\n%s", notWant, tc.values, out)
+				}
+			}
+		})
+	}
+}
+
 func TestUngroupRejectsNonPreset(t *testing.T) {
 	svc := mustService(t)
 	if _, err := svc.Ungroup(models.TemplateBlock{Brick: "numberedCard", Enabled: true}); err == nil {
@@ -376,7 +503,7 @@ func TestTwoColumnsSkipsEmptyColumn(t *testing.T) {
 		Enabled:    true,
 		Config:     map[string]any{"divider": true},
 		Columns: [][]models.TemplateBlock{
-			{{InstanceID: "logo", Brick: "logoRow", Enabled: true, Config: map[string]any{"src": "{{companyLogoUrl}}", "alt": "лого", "width": 140}}},
+			{{InstanceID: "logo", Brick: "bannerRow", Enabled: true, Config: map[string]any{"src": "{{companyLogoUrl}}", "alt": "лого", "width": 140}}},
 			{{InstanceID: "mail", Brick: "kvRow", Enabled: true, Config: map[string]any{"label": "E-Mail:", "value": "{{email}}", "href": "mailto:{{email}}"}}},
 		},
 	}

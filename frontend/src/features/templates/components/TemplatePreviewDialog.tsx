@@ -1,12 +1,12 @@
-import { useEffect, useState, type FC } from 'react'
-import { Button, Typography } from '@mui/material'
+import { useEffect, useMemo, type FC } from 'react'
+import { Button } from '@mui/material'
 import { toast } from 'react-toastify'
 
 import { Dialog } from '@/components/Dialogs/Dialog'
-import type { IFetchError } from '@/app/types/error'
+import { SignatureFrame } from '@/components/SignaturePreview/SignatureFrame'
+import { useSignaturePreview } from '@/hooks/useSignaturePreview'
 import { useDialog } from '@/features/dialog/useDialog'
 import { useRenderTemplateMutation } from '@/features/templates/api/templateApiSlice'
-import { buildPreviewDocument, PREVIEW_IFRAME_SANDBOX } from '../utils/previewDocument'
 
 // Демо-значения для предпросмотра: заполняют типовые персональные поля,
 // лишние ключи шаблон просто игнорирует. Company-полей здесь намеренно нет:
@@ -25,27 +25,24 @@ const DEMO_VALUES: Record<string, unknown> = {
 export const TemplatePreviewDialog: FC = () => {
 	const { isOpen, context, close } = useDialog('templatePreview')
 	const [renderTemplate] = useRenderTemplateMutation()
-	const [html, setHtml] = useState('')
 
+	const input = useMemo(
+		() => (isOpen && context ? { id: context.id, values: DEMO_VALUES } : null),
+		[isOpen, context],
+	)
+	const { html, error } = useSignaturePreview(
+		input,
+		current => renderTemplate({ id: current.id, values: current.values }).unwrap(),
+		{ debounceMs: 0 },
+	)
+
+	// Ошибка рендера в модалке — тост + закрытие (как было до общего хука).
 	useEffect(() => {
-		if (!isOpen || !context) return
-		let cancelled = false
-		setHtml('')
-		renderTemplate({ id: context.id, values: DEMO_VALUES })
-			.unwrap()
-			.then(loaded => {
-				if (!cancelled) setHtml(loaded)
-			})
-			.catch((err: unknown) => {
-				if (cancelled) return
-				const fetchError = err as IFetchError
-				toast.error(fetchError?.data?.message ?? 'Не удалось сформировать предпросмотр')
-				close()
-			})
-		return () => {
-			cancelled = true
+		if (error) {
+			toast.error(error)
+			close()
 		}
-	}, [isOpen, context, renderTemplate, close])
+	}, [error, close])
 
 	return (
 		<Dialog
@@ -54,16 +51,12 @@ export const TemplatePreviewDialog: FC = () => {
 			title={context?.title ?? ''}
 			maxWidth='md'
 			body={
-				html ? (
-					<iframe
-						title='Предпросмотр подписи'
-						sandbox={PREVIEW_IFRAME_SANDBOX}
-						srcDoc={buildPreviewDocument(html)}
-						style={{ width: '100%', height: 420, border: 'none' }}
-					/>
-				) : (
-					<Typography color='text.secondary'>Формируем предпросмотр…</Typography>
-				)
+				<SignatureFrame
+					html={html}
+					bordered={false}
+					height={420}
+					emptyText='Формируем предпросмотр…'
+				/>
 			}
 			actions={<Button onClick={close}>Закрыть</Button>}
 		/>

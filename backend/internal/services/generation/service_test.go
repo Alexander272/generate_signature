@@ -206,6 +206,99 @@ func TestGenerateAppliesTemplateDefaultValues(t *testing.T) {
 	}
 }
 
+// Ключ файла — slug от email (по нему подпись забирает Thunderbird):
+// для сегментной почты строка содержит только local, домен добирается
+// из шаблона.
+func TestDeriveKeyFromEmailAndLocal(t *testing.T) {
+	cases := []struct {
+		name     string
+		values   map[string]any
+		keyField string
+		domain   string
+		want     string
+	}{
+		{"полный email побеждает local", map[string]any{"email": "Full@Sealur.ru", "local": "ivan"}, "local", "sealur.ru", "full-sealur-ru"},
+		{"local+домен из шаблона", map[string]any{"local": "ivan.petrov", "name": "Иван"}, "local", "sealur.ru", "ivan-petrov-sealur-ru"},
+		{"local без домена — последний фолбэк", map[string]any{"local": "ivan.petrov"}, "local", "", "ivan-petrov"},
+		{"без email и local — как раньше, по имени", map[string]any{"name": "Иван Петров"}, "", "sealur.ru", "ivan-petrov"},
+		{"явный keyField=email", map[string]any{"email": "a@b.ru", "name": "Иван"}, "email", "", "a-b-ru"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := deriveKey(tc.values, tc.keyField, tc.domain); got != tc.want {
+				t.Errorf("deriveKey(%+v, %q, %q) = %q, want %q", tc.values, tc.keyField, tc.domain, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEmailDomainFromBlocks(t *testing.T) {
+	cases := []struct {
+		name   string
+		blocks []models.TemplateBlock
+		want   string
+	}{
+		{
+			"identityCard base.email",
+			[]models.TemplateBlock{{Brick: "identityCard", Enabled: true, Config: map[string]any{
+				"base": map[string]any{"email": "{{local}}@sealur.ru"},
+			}}},
+			"sealur.ru",
+		},
+		{
+			"ungrouped mailto href",
+			[]models.TemplateBlock{{Brick: "kvRow", Enabled: true, Config: map[string]any{
+				"label": "E-Mail:", "value": "{{local}}@Example.ORG", "href": "mailto:{{local}}@Example.ORG",
+			}}},
+			"example.org",
+		},
+		{
+			"placeholder в домене не подходит",
+			[]models.TemplateBlock{{Brick: "textRow", Enabled: true, Config: map[string]any{
+				"text": "{{local}}@{{domain}}",
+			}}},
+			"",
+		},
+		{
+			"нет сегментной почты",
+			[]models.TemplateBlock{{Brick: "textRow", Enabled: true, Config: map[string]any{"text": "{{name}}"}}},
+			"",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := emailDomainFromBlocks(tc.blocks); got != tc.want {
+				t.Errorf("emailDomainFromBlocks = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Пачка по шаблону с сегментной почтой: ключ сгенерированной подписи —
+// slug от полного email, а не от голого local.
+func TestGenerateBatchKeyFromLocalPlusTemplateDomain(t *testing.T) {
+	svc, templates, _, _, _ := newTestService(t)
+	tplID := uuid.New()
+	templates.byID[tplID] = models.Template{
+		ID: tplID,
+		Blocks: []models.TemplateBlock{
+			{InstanceID: "1", Brick: "identityCard", Enabled: true, Config: map[string]any{
+				"base": map[string]any{"name": "{{name}}", "email": "{{local}}@sealur.ru"},
+			}},
+		},
+	}
+
+	result, err := svc.GenerateBatch(context.Background(), tplID, []Row{
+		{Values: map[string]any{"name": "Иван Петров", "local": "ivan.petrov"}},
+	}, "local")
+	if err != nil {
+		t.Fatalf("GenerateBatch: %v", err)
+	}
+	if len(result.Generated) != 1 || result.Generated[0] != "ivan-petrov-sealur-ru" {
+		t.Fatalf("generated = %+v, want [ivan-petrov-sealur-ru]", result)
+	}
+}
+
 func TestRegenerateTemplateUsesSavedValues(t *testing.T) {
 	svc, templates, data, _, store := newTestService(t)
 	ctx := context.Background()

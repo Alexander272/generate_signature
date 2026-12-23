@@ -4,17 +4,21 @@ import (
 	"strings"
 )
 
+// Theme — полностью разрешённая тема (EffectiveTheme). JSON-теги ключей
+// совпадают с BlockTheme: DefaultTheme отдаётся в каталоге кирпичиков
+// (themeDefaults), чтобы редактор темы показывал фактические значения
+// по умолчанию, а не «пусто».
 type Theme struct {
-	FontStack    string
-	AccentColor  string // основной акцент (шапка, номера, лейблы)
-	DividerColor string // вертикальная черта / разделители
-	SurfaceBg    string // мягкий фон сетки/карточки
-	CellBg       string // фон ячейки номера / кнопки
-	BorderColor  string // внешняя рамка
-	TextColor    string // основной текст
-	MutedColor   string // вторичный текст
-	LinkColor    string // ссылки
-	SpacingPx    int    // базовый шаг (например 12 или 16)
+	FontStack    string `json:"fontStack"`
+	AccentColor  string `json:"accentColor"`  // основной акцент (шапка, номера, лейблы)
+	DividerColor string `json:"dividerColor"` // вертикальная черта / разделители
+	SurfaceBg    string `json:"surfaceBg"`    // мягкий фон сетки/карточки
+	CellBg       string `json:"cellBg"`       // фон ячейки номера / кнопки
+	BorderColor  string `json:"borderColor"`  // внешняя рамка
+	TextColor    string `json:"textColor"`    // основной текст
+	MutedColor   string `json:"mutedColor"`   // вторичный текст
+	LinkColor    string `json:"linkColor"`    // ссылки
+	SpacingPx    int    `json:"spacingPx"`    // базовый шаг (например 12 или 16)
 }
 
 func DefaultTheme() Theme {
@@ -68,6 +72,7 @@ func EffectiveTheme(th Theme) Theme {
 }
 
 type BlockTheme struct {
+	FontStack    *string `json:"fontStack,omitempty"`
 	AccentColor  *string `json:"accentColor,omitempty"`
 	DividerColor *string `json:"dividerColor,omitempty"`
 	SurfaceBg    *string `json:"surfaceBg,omitempty"`
@@ -81,6 +86,9 @@ type BlockTheme struct {
 
 func (o BlockTheme) ApplyTo(base Theme) Theme {
 	out := base
+	if o.FontStack != nil && *o.FontStack != "" {
+		out.FontStack = *o.FontStack
+	}
 	if o.AccentColor != nil && *o.AccentColor != "" {
 		out.AccentColor = *o.AccentColor
 	}

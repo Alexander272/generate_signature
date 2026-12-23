@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react'
 import { Box, Button, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import { InfoIcon, PlusIcon, Trash2Icon } from 'lucide-mui'
 
@@ -5,6 +6,7 @@ import type { FieldSpec, ParamSpec } from '@/features/templates/types/brick'
 import { MaskedField, SegmentedTemplateField } from './SegmentedTemplateField'
 import { FieldRefTextField } from './FieldRefTextField'
 import { FieldRefMaskedField } from './FieldRefMaskedField'
+import { SwitchRefField } from './SwitchRefField'
 
 interface ParamFieldProps {
 	spec: ParamSpec
@@ -61,11 +63,15 @@ const renderControl = ({ spec, value, fields, onChange }: ParamFieldProps) => {
 		case 'color':
 			return <ColorField value={stringValue} placeholder={spec.placeholder} onChange={onChange} />
 
+		case 'bool':
+			return <SwitchRefField spec={spec} value={value} fields={fields} onChange={onChange} />
+
 		default:
 			return (
 				<FieldRefTextField
 					value={stringValue}
 					placeholder={spec.placeholder}
+					multiline={spec.multiline}
 					allowFieldRef={spec.allowFieldRef || spec.type === 'field_ref'}
 					fields={fields}
 					onChange={onChange}
@@ -76,6 +82,12 @@ const renderControl = ({ spec, value, fields, onChange }: ParamFieldProps) => {
 
 export const ParamField = (props: ParamFieldProps) => {
 	const { spec } = props
+
+	// Bool рисуется инлайн «свитч + подпись» внутри renderControl —
+	// верхняя caption-подпись для него не нужна (была бы дублем).
+	if (spec.type === 'bool') {
+		return renderControl(props)
+	}
 
 	return (
 		<Stack spacing={0.5}>
@@ -153,17 +165,51 @@ const GroupEditor = ({ spec, value, fields, onChange }: GroupEditorProps) => {
 
 	const setField = (name: string, fieldValue: unknown) => onChange({ ...groupValue, [name]: fieldValue })
 
+	// Подряд идущие bool-поля собираются в одну строку (несколько свитчей
+	// рядом), остальные — на всю ширину как раньше.
+	const rendered: ReactNode[] = []
+	let boolRun: ParamSpec[] = []
+	const flushBoolRun = () => {
+		if (boolRun.length === 0) return
+		const run = boolRun
+		boolRun = []
+		rendered.push(
+			<Box key={`bools-${run[0].name}`} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+				{/* <Stack key={`bools-${run[0].name}`} direction='row' sx={{ flexWrap: 'wrap', gap: 1 }}> */}
+				{run.map(field => (
+					<ParamField
+						key={field.name}
+						spec={field}
+						value={groupValue[field.name]}
+						fields={fields}
+						onChange={next => setField(field.name, next)}
+					/>
+				))}
+				{/* </Stack> */}
+			</Box>,
+		)
+	}
+	for (const field of spec.fields ?? []) {
+		if (field.type === 'bool') {
+			boolRun.push(field)
+			continue
+		}
+		flushBoolRun()
+		rendered.push(
+			<ParamField
+				key={field.name}
+				spec={field}
+				value={groupValue[field.name]}
+				fields={fields}
+				onChange={next => setField(field.name, next)}
+			/>,
+		)
+	}
+	flushBoolRun()
+
 	return (
 		<Stack spacing={1} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: 1.5 }}>
-			{(spec.fields ?? []).map(field => (
-				<ParamField
-					key={field.name}
-					spec={field}
-					value={groupValue[field.name]}
-					fields={fields}
-					onChange={next => setField(field.name, next)}
-				/>
-			))}
+			{rendered}
 		</Stack>
 	)
 }

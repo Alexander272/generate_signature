@@ -20,7 +20,7 @@ import {
 	Tooltip,
 	Typography,
 } from '@mui/material'
-import { ChevronRightIcon, EyeIcon, PlusIcon, RefreshCwIcon, SearchIcon, SquarePenIcon, Trash2Icon } from 'lucide-mui'
+import { ChevronRightIcon, EyeIcon, FileSpreadsheetIcon, PlusIcon, RefreshCwIcon, SearchIcon, SquarePenIcon, Trash2Icon } from 'lucide-mui'
 
 import { PageBox } from '@/components/PageBox/PageBox'
 import { Breadcrumb } from '@/components/Breadcrumb/Breadcrumb'
@@ -205,6 +205,14 @@ export default function TemplatesPage() {
 														onClick={() => navigate(`${AppRoutes.Constructor}?templateId=${tpl.id}`)}
 													>
 														<SquarePenIcon sx={{ fontSize: 18 }} />
+													</IconButton>
+												</Tooltip>
+												<Tooltip title='Сгенерировать подписи'>
+													<IconButton
+														size='small'
+														onClick={() => navigate(`${AppRoutes.Generator}?templateId=${tpl.id}`)}
+													>
+														<FileSpreadsheetIcon sx={{ fontSize: 18 }} />
 													</IconButton>
 												</Tooltip>
 												<Confirm

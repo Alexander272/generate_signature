@@ -200,6 +200,34 @@ func TestTemplateFieldsWithDefaults(t *testing.T) {
 	}
 }
 
+// SampleValuesFor: демо-значения полей из блоков — Sample предзаполненного
+// поля, у bool настоящий bool true (не строка), у company без Sample —
+// каталожный Default, у пользовательской переменной — её Label/ключ.
+func TestSampleValuesFor(t *testing.T) {
+	blocks := []models.TemplateBlock{
+		{InstanceID: "1", Brick: "textRow", Enabled: true, Config: map[string]any{"text": "{{name}} {{companyName}} {{department}}"}},
+		{InstanceID: "2", Brick: "kvRow", Enabled: true, Config: map[string]any{
+			"label": "Моб.тел.:", "value": "{{mobile}}", "hasTelegram": "{{hasTelegram}}",
+		}},
+	}
+	got := SampleValuesFor(blocks)
+	if got["name"] != "Иван Иванов" {
+		t.Errorf("name sample = %v, want Иван Иванов", got["name"])
+	}
+	if got["hasTelegram"] != true {
+		t.Errorf("hasTelegram sample = %v (%T), want bool true", got["hasTelegram"], got["hasTelegram"])
+	}
+	if got["companyName"] != "ООО «Силур»" {
+		t.Errorf("companyName sample = %v, want каталожный Default", got["companyName"])
+	}
+	if got["department"] != "department" {
+		t.Errorf("custom field sample = %v, want label fallback department", got["department"])
+	}
+	if _, ok := got["position"]; ok {
+		t.Errorf("unused field leaked into samples: %+v", got)
+	}
+}
+
 // Пикер редактора: предзаполненные поля + пользовательские из шаблона.
 func TestAvailableFieldSpecs(t *testing.T) {
 	blocks := []models.TemplateBlock{

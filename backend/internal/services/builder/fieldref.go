@@ -25,6 +25,7 @@ const (
 	FieldEmail  FieldType = "email"
 	FieldPhone  FieldType = "phone"
 	FieldURL    FieldType = "url"
+	FieldBool   FieldType = "bool"
 )
 
 // FieldSpec — доступное для привязки поле данных.
@@ -38,26 +39,38 @@ type FieldSpec struct {
 	// company-полей), в ответе полей конкретного шаблона перекрывается
 	// общим значением шаблона (TemplateFieldsWithDefaults), чтобы форма
 	// могла предзаполнить его или не спрашивать поле вовсе.
-	Default string    `json:"default,omitempty"`
-	Group   string    `json:"group"` // employee | company | block | template
-	Type    FieldType `json:"type"`
+	Default string `json:"default,omitempty"`
+	// Sample — демо-значение для превью черновика в конструкторе
+	// (POST /preview, см. SampleValuesFor): у bool-полей это настоящий
+	// bool true, а не строка "true", чтобы resolveBool не зависел от
+	// того, откуда пришла строка данных. В реальный рендер/generation
+	// (/render, пачки) Sample НЕ подмешивается — там только значения строки.
+	Sample any       `json:"sample,omitempty"`
+	Group  string    `json:"group"` // employee | company | block | template
+	Type   FieldType `json:"type"`
 }
 
 // PredefinedFields — встроенные поля для привязки; значения берутся из
 // Values, а для общих полей (группа company) — из DefaultValues шаблона,
 // если в строке значение пустое или отсутствует (см. MergeValues).
 var PredefinedFields = []FieldSpec{
-	{Key: "name", Label: "ФИО сотрудника", EmailLabel: "ФИО:", Group: "employee", Type: FieldString},
-	{Key: "position", Label: "Должность", EmailLabel: "Должность:", Group: "employee", Type: FieldString},
+	{Key: "name", Label: "ФИО сотрудника", EmailLabel: "ФИО:", Group: "employee", Type: FieldString, Sample: "Иван Иванов"},
+	{Key: "position", Label: "Должность", EmailLabel: "Должность:", Group: "employee", Type: FieldString, Sample: "Ваша должность"},
 	// Email и телефон целиком не предзаполняем: в карточке это сегменты
 	// {local}@{domain} и {main} (доб. {ext}) со своими дефолтами в ParamSpec,
 	// на строку остаются только local/ext. Полные {{email}}/{{phone}} при
 	// необходимости подхватятся как пользовательские поля шаблона.
 	// {Key: "email", Label: "Email сотрудника", EmailLabel: "E-Mail:", Group: "employee", Type: FieldEmail},
-	{Key: "local", Label: "Имя ящика", Group: "employee", Type: FieldString},
+	{Key: "local", Label: "Имя ящика", Group: "employee", Type: FieldString, Sample: "test"},
 	// {Key: "phone", Label: "Рабочий телефон", EmailLabel: "Тел.:", Group: "employee", Type: FieldPhone},
-	{Key: "mobile", Label: "Мобильный телефон", EmailLabel: "Моб.тел.:", Group: "employee", Type: FieldPhone},
-	{Key: "ext", Label: "Добавочный", Group: "employee", Type: FieldPhone},
+	{Key: "mobile", Label: "Мобильный телефон", EmailLabel: "Моб.тел.:", Group: "employee", Type: FieldPhone, Sample: "+7 (999) 999-99-99"},
+	{Key: "ext", Label: "Добавочный номер", Group: "employee", Type: FieldPhone, Sample: "111"},
+	// Флаги мессенджеров на строку (бывшие чекбоксы оригинала): у кого-то
+	// есть Telegram/WhatsApp, у кого-то нет — решает значение в данных.
+	// В превью конструктора Sample=true показывает обе иконки; в реальном
+	// рендере флага нет (или он false) — иконки нет.
+	{Key: "hasTelegram", Label: "Telegram", Group: "employee", Type: FieldBool, Sample: true},
+	{Key: "hasWhatsApp", Label: "WhatsApp", Group: "employee", Type: FieldBool, Sample: true},
 	{Key: "companyName", Label: "Название компании", EmailLabel: "Компания:", Group: "company", Type: FieldString, Default: "ООО «Силур»"},
 	{Key: "companyWebsite", Label: "Сайт компании", EmailLabel: "Сайт:", Group: "company", Type: FieldURL, Default: "https://www.sealur.ru"},
 	{Key: "companyLogoUrl", Label: "Логотип компании", EmailLabel: "Логотип:", Group: "company",
@@ -114,6 +127,32 @@ func resolveValue(s string, ctx models.RenderContext) string {
 		s = cleanDanglingSeparators(s)
 	}
 	return s
+}
+
+// resolveBool разрешает bool-параметр в конкретную строку данных: значение
+// может быть литералом (true/false из конфига шаблона — одинаково для всех)
+// или плейсхолдером "{{hasTelegram}}" — тогда truthy определяется по
+// значению поля в Values этой строки. Принимаются true/1/yes/да (строки из
+// CSV и грида), числа != 0; отсутствующее/пустое — false.
+func resolveBool(v any, ctx models.RenderContext) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case string:
+		switch strings.ToLower(strings.TrimSpace(resolveValue(t, ctx))) {
+		case "true", "1", "yes", "y", "да":
+			return true
+		}
+		return false
+	case float64:
+		return t != 0
+	case int:
+		return t != 0
+	case int64:
+		return t != 0
+	default:
+		return false
+	}
 }
 
 // separatorTokens — токены-разделители между переменными в одной строке.
@@ -262,6 +301,29 @@ func TemplateFieldsWithDefaults(blocks []models.TemplateBlock, defaults map[stri
 		}
 	}
 	return fields
+}
+
+// SampleValuesFor возвращает демо-значения для полей, привязанных в блоках:
+// Sample поля (предзаполненные), иначе его каталожный Default (company-поля),
+// иначе Label (пользовательская переменная показывается своим ключом, чтобы
+// строка не пряталась в превью). Используется только черновым предпросмотром
+// конструктора (POST /preview) — единственный источник правды о демо-данных,
+// фронтовых SAMPLES больше нет. Приоритет слоёв там: явные Values >
+// DefaultValues шаблона > эти демо-значения (см. MergeValues в хендлере).
+func SampleValuesFor(blocks []models.TemplateBlock) map[string]any {
+	fields := TemplateFields(blocks)
+	out := make(map[string]any, len(fields))
+	for _, f := range fields {
+		switch {
+		case f.Sample != nil:
+			out[f.Key] = f.Sample
+		case strings.TrimSpace(f.Default) != "":
+			out[f.Key] = f.Default
+		default:
+			out[f.Key] = f.Label
+		}
+	}
+	return out
 }
 
 // AvailableFieldSpecs — список полей для пикера привязки в редакторе:

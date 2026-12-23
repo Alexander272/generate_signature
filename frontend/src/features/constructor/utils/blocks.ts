@@ -1,4 +1,4 @@
-import type { BrickSpec, FieldSpec, ParamSpec } from '@/features/templates/types/brick'
+import type { BrickSpec, ParamSpec } from '@/features/templates/types/brick'
 import type { TemplateBlock } from '@/features/templates/types/template'
 import { parseTemplate, templateDefaults } from './segmentedTemplate'
 
@@ -95,42 +95,6 @@ export function collectUsedFieldKeys(blocks: TemplateBlock[]): string[] {
 	return keys
 }
 
-// Демо-значения полей для предпросмотра в конструкторе.
-const SAMPLES: Record<string, string> = {
-	name: 'Иван Иванов',
-	position: 'Ваша должность',
-	local: 'test',
-	ext: '111',
-	phone: '+7 (342) 270-05-99 (Доб. 111)',
-	mobile: '+7 (999) 999-99-99',
-	companyName: '«Силур»',
-	companyWebsite: 'https://www.sealur.ru',
-	companyLogoUrl: 'https://cloud.sealur.ru/index.php/s/jGrNdH68tcQqdHW/download',
-}
-
-export function sampleValuesFor(fields: FieldSpec[]): Record<string, unknown> {
-	const values: Record<string, unknown> = {}
-	for (const field of fields) {
-		// Общее значение шаблона (FieldSpec.default) честнее демо-образца:
-		// превью должно показывать то, что реально уйдёт в подпись.
-		values[field.key] = field.default?.trim() ? field.default : (SAMPLES[field.key] ?? field.label)
-	}
-	return values
-}
-
-/**
- * Накладывает общие значения шаблона поверх демо-значений превью:
- * непустое общее значение побеждает образец (превью в конструкторе
- * показывает реальные company-данные шаблона, а не заглушку).
- */
-export function applyDefaultValues(
-	values: Record<string, unknown>,
-	defaults?: Record<string, unknown>,
-): Record<string, unknown> {
-	if (!defaults) return values
-	const out = { ...values }
-	for (const [key, value] of Object.entries(defaults)) {
-		if (value != null && String(value).trim() !== '') out[key] = value
-	}
-	return out
-}
+// Демо-значения для превью конструктора живут на бэке (builder.SampleValuesFor):
+// POST /preview подмешивает их под defaultValues/values черновика. Здесь,
+// на фронте, образцов полей больше нет — иначе они расходятся с бэком.

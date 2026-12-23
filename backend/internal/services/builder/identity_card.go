@@ -17,7 +17,7 @@ const defaultLogoWidth = 140
 // Цвета и отступы берутся из BlockTheme блока, а не из параметров.
 func identityCardDef() BrickDefinition {
 	// Группа «Логотип»: в конфиге — один вложенный объект logo:{src,href,alt,width}
-	// (см. models.LogoConfig), поля те же, что у logoRow.
+	// (см. models.LogoConfig), поля те же, что у bannerRow (width — фиксированная ширина).
 	logoFields := []ParamSpec{
 		{Name: "src", Label: "URL логотипа", Type: ParamFieldRef, Default: "{{companyLogoUrl}}", Placeholder: "https://cloud.sealur.ru/index.php/s/jGrNdH68tcQqdHW/download"},
 		{Name: "href", Label: "Ссылка на сайт", Type: ParamFieldRef, AllowFieldRef: true, Default: "{{companyWebsite}}", Placeholder: "https://sealur.ru/"},
@@ -41,6 +41,13 @@ func identityCardDef() BrickDefinition {
 		},
 		{Name: "mobile", Label: "Мобильный телефон", Type: ParamString, AllowFieldRef: true, Default: "{{mobile}}",
 			Mask: "+7 (000) 000-00-00", Placeholder: "+7 (___) ___-__-__"},
+		// Флажки мессенджеров у мобильного (как в оригинальной программе):
+		// иконки по внешним URL из rows.go, после номера — в expand на kvRow.
+		// По умолчанию привязаны к полю данных строки: иконка только у тех
+		// сотрудников, у кого в данных hasTelegram/hasWhatsApp включён;
+		// свитч в редакторе ставит литерал для всех строк шаблона.
+		{Name: "hasTelegram", Label: "Telegram", Type: ParamBool, AllowFieldRef: true, Default: "{{hasTelegram}}"},
+		{Name: "hasWhatsApp", Label: "WhatsApp", Type: ParamBool, AllowFieldRef: true, Default: "{{hasWhatsApp}}"},
 		{
 			// Сегментная почта: пользователь вписывает только ящик, домен
 			// предзаполнен, но его можно менять в своём сегменте.
@@ -62,6 +69,9 @@ func identityCardDef() BrickDefinition {
 			Category:    "blocks",
 			Kind:        KindStandaloneBlock,
 			Level:       LevelSimple,
+			// Тема каскадируется в развёрнутое дерево (twoColumns + строки):
+			// разделитель/шаг колонок, акцент имени и подписей, текст, ссылка.
+			ThemeFields: []string{"accentColor", "dividerColor", "textColor", "linkColor", "spacingPx", "fontStack"},
 			Params: []ParamSpec{
 				{Name: "logo", Label: "Логотип", Type: ParamGroup, Fields: logoFields},
 				{Name: "greeting", Label: "Строка приветствия", Type: ParamString, Default: "С уважением,", Placeholder: "С уважением,"},
@@ -94,7 +104,7 @@ func (r *BuilderService) Ungroup(blk models.TemplateBlock) (models.TemplateBlock
 
 // expandIdentityCard превращает конфиг готового блока в контейнер twoColumns:
 //
-//	| logoRow                 | mutedRow (приветствие)
+//	| bannerRow (логотип)     | textRow (приветствие)
 //	|                         | boldRow (ФИО)
 //	|                         | textRow (должность и компания в одной строке)
 //	|                         | kvRow Телефон, Мобильный (пустые скрываются)
@@ -163,7 +173,7 @@ func expandIdentityCard(blk models.TemplateBlock) (models.TemplateBlock, error) 
 		Config:     map[string]any{"divider": true},
 		Columns: [][]models.TemplateBlock{
 			{
-				child("-logo", "logoRow", map[string]any{
+				child("-logo", "bannerRow", map[string]any{
 					"src":   cfg.Logo.Src,
 					"href":  cfg.Logo.Href,
 					"alt":   cfg.Logo.Alt,
@@ -176,7 +186,10 @@ func expandIdentityCard(blk models.TemplateBlock) (models.TemplateBlock, error) 
 				child("-position-company", "textRow", map[string]any{"text": positionCompany}),
 				// Подписи строк — короткие emailLabel полей данных (label в форме длинный).
 				child("-phone", "kvRow", map[string]any{"label": emailLabelFor("phone", "Телефон:"), "value": base.Phone}),
-				child("-mobile", "kvRow", map[string]any{"label": emailLabelFor("mobile", "Мобильный:"), "value": base.Mobile}),
+				child("-mobile", "kvRow", map[string]any{
+					"label": emailLabelFor("mobile", "Мобильный:"), "value": base.Mobile,
+					"hasTelegram": base.HasTelegram, "hasWhatsApp": base.HasWhatsApp,
+				}),
 				child("-email", "kvRow", map[string]any{
 					"label": emailLabelFor("email", "E-Mail:"),
 					"value": base.Email,
@@ -184,7 +197,7 @@ func expandIdentityCard(blk models.TemplateBlock) (models.TemplateBlock, error) 
 				}),
 				child("-website", "kvRow", map[string]any{
 					"label": emailLabelFor("companyWebsite", "Сайт:"),
-					"value": strings.TrimPrefix(base.CompanyWebsite, "https://"),
+					"value": base.CompanyWebsite,
 					"href":  base.CompanyWebsite,
 				}),
 			},

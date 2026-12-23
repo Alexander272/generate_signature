@@ -5,10 +5,10 @@ import { toast } from 'react-toastify'
 
 import type { IFetchError } from '@/app/types/error'
 import type { BrickLevel, BrickSpec, FieldSpec } from '@/features/templates/types/brick'
-import type { TemplateBlock } from '@/features/templates/types/template'
+import type { BlockTheme, TemplateBlock } from '@/features/templates/types/template'
 import { useUngroupBlockMutation } from '@/features/templates/api/templateApiSlice'
 import { useDialog } from '@/features/dialog/useDialog'
-import { BlockEditorPanel } from './BlockEditorPanel'
+import { BlockEditorPanel } from './BlockEditorPanel/BlockEditorPanel'
 import { BlockTreeItem } from './BlockTreeItem'
 import {
 	findBlock,
@@ -24,6 +24,8 @@ interface Props {
 	blocks: TemplateBlock[]
 	bricksByName: Map<string, BrickSpec>
 	fields: FieldSpec[]
+	/** Дефолтная тема бэка — для отображения фактических значений в редакторе темы. */
+	themeDefaults?: BlockTheme
 	mode: BrickLevel
 	selectedId: string | null
 	onBlocksChange: (blocks: TemplateBlock[]) => void
@@ -35,7 +37,16 @@ const UNDO_TIMEOUT_MS = 8000
 // Левая панель конструктора: дерево блоков либо (при выборе) панель
 // редактора одного блока. Состояние блоков и выбора держит страница,
 // здесь — только операции над деревом и undo удалений.
-export const UsedBlocks: FC<Props> = ({ blocks, bricksByName, fields, mode, selectedId, onBlocksChange, onSelect }) => {
+export const UsedBlocks: FC<Props> = ({
+	blocks,
+	bricksByName,
+	fields,
+	themeDefaults,
+	mode,
+	selectedId,
+	onBlocksChange,
+	onSelect,
+}) => {
 	const blockForm = useDialog('blockForm')
 	const [ungroupBlock, { isLoading: ungrouping }] = useUngroupBlockMutation()
 	const [removed, setRemoved] = useState<RemovedBlock | null>(null)
@@ -118,11 +129,12 @@ export const UsedBlocks: FC<Props> = ({ blocks, bricksByName, fields, mode, sele
 		<Paper
 			variant='outlined'
 			sx={{
-				p: 2,
 				display: 'flex',
 				flexDirection: 'column',
 				flexBasis: '30%',
 				minWidth: 280,
+				maxHeight: 770,
+				overflow: 'auto',
 			}}
 		>
 			<Stack spacing={1}>
@@ -135,6 +147,7 @@ export const UsedBlocks: FC<Props> = ({ blocks, bricksByName, fields, mode, sele
 							border: '1px solid',
 							borderColor: 'divider',
 							borderRadius: 1.5,
+							m: 2,
 							px: 1.5,
 							py: 1,
 							bgcolor: 'background.default',
@@ -161,6 +174,7 @@ export const UsedBlocks: FC<Props> = ({ blocks, bricksByName, fields, mode, sele
 						path={findBlockPath(blocks, selectedBlock.instanceId)}
 						bricksByName={bricksByName}
 						fields={fields}
+						themeDefaults={themeDefaults}
 						mode={mode}
 						onChange={next => onBlocksChange(updateBlock(blocks, next.instanceId, () => next))}
 						onBack={() => onSelect(null)}
@@ -171,7 +185,7 @@ export const UsedBlocks: FC<Props> = ({ blocks, bricksByName, fields, mode, sele
 						ungrouping={ungrouping}
 					/>
 				) : (
-					<>
+					<Stack sx={{ padding: 2 }}>
 						{blocks.length === 0 ? (
 							<Typography
 								variant='body2'
@@ -191,7 +205,7 @@ export const UsedBlocks: FC<Props> = ({ blocks, bricksByName, fields, mode, sele
 						>
 							Добавить блок
 						</Button>
-					</>
+					</Stack>
 				)}
 			</Stack>
 		</Paper>

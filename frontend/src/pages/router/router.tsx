@@ -4,6 +4,7 @@ import { Layout } from '@/components/Layout/Layout'
 import { Home } from '@/pages/home/HomeLazy'
 import { Templates } from '@/pages/templates/TemplatesLazy'
 import { Constructor } from '@/pages/constructor/ConstructorLazy'
+import { Generator } from '@/pages/generator/GeneratorLazy'
 import { NotFound } from '@/pages/notFound/NotFoundLazy'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { AppRoutes } from './routes'
@@ -24,12 +25,7 @@ const config: RouteObject[] = [
 			},
 			{
 				path: AppRoutes.Generator.slice(1),
-				element: (
-					<PlaceholderPage
-						title='Генератор'
-						description='Заполнение данных вручную или из CSV, предпросмотр и генерация подписей пачкой.'
-					/>
-				),
+				element: <Generator />,
 			},
 			{
 				path: AppRoutes.Signatures.slice(1),

@@ -30,19 +30,133 @@ func TestSpecsOrderAndLevels(t *testing.T) {
 			t.Errorf("brick %s: level = %q, want simple|advanced", spec.Name, spec.Level)
 		}
 	}
-	want := []string{"identityCard", "numberedCard", "buttonGridCard", "twoColumns", "textRow", "mutedRow", "boldRow", "kvRow", "logoRow", "bannerRow", "disclaimerRow", "spacerRow"}
+	want := []string{"identityCard", "numberedCard", "buttonGridCard", "twoColumns", "textRow", "mutedRow", "boldRow", "kvRow", "bannerRow", "disclaimerRow", "spacerRow"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("specs order = %v, want %v", names, want)
 	}
-	for _, name := range want[:3] {
-		if levels[name] != LevelSimple {
-			t.Errorf("brick %s: level = %q, want simple", name, levels[name])
+	// LevelSimple — то, что доступно обычному пользователю без конструктора:
+	// готовые карточки + самостоятельные контентные блоки (дисклеймер,
+	// картинки), которые добавляют целиком. Остальные — кирпичики
+	// конструктора (текст, колонки, отступ).
+	simple := map[string]bool{
+		"identityCard": true, "numberedCard": true, "buttonGridCard": true,
+		"disclaimerRow": true, "bannerRow": true,
+	}
+	for _, name := range want {
+		wantLevel := LevelAdvanced
+		if simple[name] {
+			wantLevel = LevelSimple
+		}
+		if levels[name] != wantLevel {
+			t.Errorf("brick %s: level = %q, want %q", name, levels[name], wantLevel)
 		}
 	}
-	for _, name := range want[3:] {
-		if levels[name] != LevelAdvanced {
-			t.Errorf("brick %s: level = %q, want advanced", name, levels[name])
+}
+
+// Текст дисклеймера рендерится по строкам-абзацам, поэтому его параметр
+// обязан быть multiline — иначе в UI обычный TextField не даст ввести \n.
+func TestDisclaimerTextParamIsMultiline(t *testing.T) {
+	svc := mustService(t)
+	spec, ok := svc.Get("disclaimerRow")
+	if !ok {
+		t.Fatal("disclaimerRow not registered")
+	}
+	for _, p := range spec.Spec.Params {
+		if p.Name == "text" {
+			if !p.Multiline {
+				t.Errorf("disclaimerRow.text Multiline = false, want true (UI textarea)")
+			}
+			return
 		}
+	}
+	t.Fatal("disclaimerRow.text param not found")
+}
+
+// ThemeFields спецификаций: только известные ключи BlockTheme, баннеру
+// тема не нужна, у кирпичей — только реально читаемые рендером поля.
+// Плюс fontStack из BlockTheme применяется в ApplyTo.
+func TestBrickSpecThemeFields(t *testing.T) {
+	svc := mustService(t)
+	known := map[string]bool{
+		"fontStack": true, "accentColor": true, "dividerColor": true,
+		"surfaceBg": true, "cellBg": true, "borderColor": true,
+		"textColor": true, "mutedColor": true, "linkColor": true, "spacingPx": true,
+	}
+	byName := map[string][]string{}
+	for _, spec := range svc.Specs() {
+		byName[spec.Name] = spec.ThemeFields
+		for _, key := range spec.ThemeFields {
+			if !known[key] {
+				t.Errorf("brick %s: unknown theme field %q", spec.Name, key)
+			}
+		}
+	}
+	contains := func(brick, key string) bool {
+		for _, k := range byName[brick] {
+			if k == key {
+				return true
+			}
+		}
+		return false
+	}
+	if len(byName["bannerRow"]) != 0 {
+		t.Errorf("bannerRow theme fields = %v, want empty (image does not use theme)", byName["bannerRow"])
+	}
+	if !contains("numberedCard", "cellBg") || contains("numberedCard", "linkColor") || contains("numberedCard", "mutedColor") {
+		t.Errorf("numberedCard theme fields = %v, want cellBg without link/muted", byName["numberedCard"])
+	}
+	if !contains("kvRow", "linkColor") || contains("kvRow", "surfaceBg") {
+		t.Errorf("kvRow theme fields = %v, want linkColor without surfaceBg", byName["kvRow"])
+	}
+	if contains("identityCard", "mutedColor") {
+		t.Errorf("identityCard theme fields = %v, mutedColor unused (greeting is textRow)", byName["identityCard"])
+	}
+	if !contains("disclaimerRow", "fontStack") || !contains("spacerRow", "spacingPx") {
+		t.Errorf("font/spacing declarations missing: disclaimer=%v spacer=%v", byName["disclaimerRow"], byName["spacerRow"])
+	}
+
+	font := "Georgia,serif"
+	got := models.BlockTheme{FontStack: &font}.ApplyTo(models.DefaultTheme())
+	if got.FontStack != font {
+		t.Errorf("BlockTheme fontStack not applied: got %q, want %q", got.FontStack, font)
+	}
+}
+
+// Номер пункта списка — порядковый по видимым пунктам, поля num в
+// спецификации и конфиге больше нет.
+func TestNumberedCardNumberingFromOrder(t *testing.T) {
+	svc := mustService(t)
+
+	def, ok := svc.Get("numberedCard")
+	if !ok {
+		t.Fatal("numberedCard not registered")
+	}
+	for _, p := range def.Spec.Params {
+		if p.Name != "items" {
+			continue
+		}
+		for _, f := range p.ItemFields {
+			if f.Name == "num" {
+				t.Errorf("numberedCard items still has num field: %+v", p.ItemFields)
+			}
+		}
+	}
+
+	out, err := svc.Preview(models.DefaultTheme(), []models.TemplateBlock{
+		{InstanceID: "n1", Brick: "numberedCard", Enabled: true, Config: map[string]any{
+			"title": "Материалы",
+			"items": []any{
+				map[string]any{"text": "Первый"},
+				map[string]any{"text": "   "},
+				map[string]any{"text": "Второй"},
+			},
+		}},
+	}, map[string]any{})
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if !strings.Contains(out, "01") || !strings.Contains(out, "02") || strings.Contains(out, "03") {
+		t.Errorf("numbering must come from order of visible items (01, 02)\n%s", out)
 	}
 }
 

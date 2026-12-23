@@ -50,7 +50,6 @@ export const FieldRefMaskedField: FC<Props> = ({
 					theme => ({
 						display: 'flex',
 						alignItems: 'center',
-						gap: 1,
 						width: '100%',
 						minWidth: 0,
 						overflow: 'hidden',
@@ -86,7 +85,7 @@ export const FieldRefMaskedField: FC<Props> = ({
 			>
 				{boundKey ? (
 					<>
-						<DatabaseIcon sx={{ fontSize: 16, color: 'primary.main', flexShrink: 0 }} />
+						<DatabaseIcon sx={{ fontSize: 16, color: 'primary.main', flexShrink: 0, mr: 0.5 }} />
 						<Tooltip title={boundLabel} enterDelay={400}>
 							<Typography
 								noWrap
@@ -101,16 +100,12 @@ export const FieldRefMaskedField: FC<Props> = ({
 							</Typography>
 						</Tooltip>
 						<Tooltip title='Сменить поле'>
-							<IconButton size='small' onClick={openMenu} sx={{ p: 0.5, flexShrink: 0 }}>
+							<IconButton onClick={openMenu} sx={{ flexShrink: 0 }}>
 								<DatabaseIcon sx={{ fontSize: 16 }} />
 							</IconButton>
 						</Tooltip>
 						<Tooltip title='Отвязать, ввести по маске'>
-							<IconButton
-								size='small'
-								onClick={() => onChange('')}
-								sx={{ p: 0.5, mr: -0.75, flexShrink: 0 }}
-							>
+							<IconButton onClick={() => onChange('')} sx={{ mr: -0.75, flexShrink: 0 }}>
 								<XIcon sx={{ fontSize: 16 }} />
 							</IconButton>
 						</Tooltip>

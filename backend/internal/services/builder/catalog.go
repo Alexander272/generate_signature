@@ -38,6 +38,7 @@ const (
 	ParamFieldRef ParamType = "field_ref" // привязка к полю сотрудника/компании/блока
 	ParamItems    ParamType = "items"     // список элементов (для карточек/сеток)
 	ParamGroup    ParamType = "group"     // один вложенный объект связанных полей (не список)
+	ParamBool     ParamType = "bool"      // переключатель вкл/выкл (фронт рендерит Switch)
 )
 
 // ParamSegmentSpec — один редактируемый кусок сегментного параметра
@@ -64,6 +65,9 @@ type ParamSpec struct {
 	// Mask — IMask-паттерн значения параметра целиком (0 — цифра):
 	// пользователю не нужно форматировать телефон вручную.
 	Mask string `json:"mask,omitempty"`
+	// Multiline — фронт рендерит значение textarea: переносы строк значимы
+	// (дисклеймер: каждая строка — отдельный абзац на рендере).
+	Multiline bool `json:"multiline,omitempty"`
 	// Template собирает значение из сегментов: "{local}@{domain}",
 	// необязательные части — в квадратных скобках: "{main}[ (доб. {ext})]"
 	// (группа выпадает из сборки, если все её сегменты пустые).
@@ -85,12 +89,18 @@ type ParamSpec struct {
 }
 
 type BrickSpec struct {
-	Name        string      `json:"name"`
-	Title       string      `json:"title"`       // понятное название в UI
-	Description string      `json:"description"` // что делает
-	Category    string      `json:"category"`    // layout | text | contacts | media | blocks
-	Kind        BrickKind   `json:"kind"`
-	Level       BrickLevel  `json:"level"` // simple | advanced — доступность в режимах редактора
+	Name        string     `json:"name"`
+	Title       string     `json:"title"`       // понятное название в UI
+	Description string     `json:"description"` // что делает
+	Category    string     `json:"category"`    // layout | text | contacts | media | blocks
+	Kind        BrickKind  `json:"kind"`
+	Level       BrickLevel `json:"level"` // simple | advanced — доступность в режимах редактора
+	// ThemeFields — ключи BlockTheme (json-имена: accentColor, textColor,
+	// fontStack, spacingPx, …), которые рендер этого кирпича реально читает
+	// и которые заметно влияют на результат. Редактор темы показывает
+	// только их: поля, не влияющие на блок (напр. cellBg у kvRow), скрыты.
+	// Пусто — тема для блока бессмысленна (bannerRow: одна картинка).
+	ThemeFields []string    `json:"themeFields,omitempty"`
 	Params      []ParamSpec `json:"params"`
 }
 

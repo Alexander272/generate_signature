@@ -3,6 +3,7 @@
 // фронтовый реестр пресетов больше не дублируется.
 
 export interface BlockTheme {
+	fontStack?: string
 	accentColor?: string
 	dividerColor?: string
 	surfaceBg?: string

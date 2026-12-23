@@ -19,10 +19,10 @@ func numberedCardDef() BrickDefinition {
 			Category:    "blocks",
 			Kind:        KindStandaloneBlock,
 			Level:       LevelSimple,
+			ThemeFields: []string{"accentColor", "borderColor", "cellBg", "textColor", "fontStack"},
 			Params: []ParamSpec{
 				{Name: "title", Label: "Заголовок", Type: ParamString, AllowFieldRef: true, Placeholder: "Заголовок блока"},
 				{Name: "items", Label: "Пункты", Type: ParamItems, Required: true, ItemFields: []ParamSpec{
-					{Name: "num", Label: "Номер", Type: ParamString, Help: "Пусто — проставится автоматически (01, 02…)"},
 					{Name: "text", Label: "Текст", Type: ParamString, Required: true},
 					{Name: "href", Label: "Ссылка", Type: ParamString, Placeholder: "https://..."},
 				}},
@@ -74,10 +74,8 @@ func numberedCard(th models.Theme, title string, items []models.NumberedItem) te
 	}
 
 	for i, it := range valid {
-		num := strings.TrimSpace(it.Num)
-		if num == "" {
-			num = fmt.Sprintf("%02d", i+1)
-		}
+		// Номер — всегда порядковый среди видимых пунктов, не из конфига.
+		num := fmt.Sprintf("%02d", i+1)
 		hasBottom := i < len(valid)-1
 		safeHref := strings.TrimSpace(it.Href)
 		hasLink := safeHref != "" && isWeb(safeHref)
