@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/Alexander272/generate_signature/backend/internal/config"
 	"github.com/Alexander272/generate_signature/backend/internal/models"
+	"github.com/Alexander272/generate_signature/backend/internal/models/response"
 	"github.com/Alexander272/generate_signature/backend/internal/services"
 	"github.com/Alexander272/generate_signature/backend/internal/services/builder"
 	"github.com/Alexander272/generate_signature/backend/internal/services/generation"
@@ -544,4 +547,74 @@ func TestUngroupEndpoint(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("ungroup non-preset: %d %s", rec.Code, rec.Body.String())
 	}
+}
+
+// signatureByEmail проверяет эндпоинт плагина Thunderbird: подпись по
+// email сотрудника и контентный хеш (version) для отслеживания изменений.
+func TestSignatureByEmail(t *testing.T) {
+	engine := newTestEngine(t)
+
+	rec := do(t, engine, http.MethodPost, "/api/v1/templates",
+		`{"name":"Для плагина","blocks":[{"instanceId":"1","brick":"kvRow","enabled":true,"config":{"label":"E-Mail:","value":"{{email}}","href":"mailto:{{email}}"}}]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create template: %d %s", rec.Code, rec.Body.String())
+	}
+	tpl := decodeData[models.Template](t, rec)
+
+	// Ключ выводится из email (deriveKey), как при генерации пачки.
+	rec = do(t, engine, http.MethodPost, "/api/v1/templates/"+tpl.ID.String()+"/generate-batch",
+		`{"rows":[{"values":{"email":"ivanov@sealur.ru"}}],"keyField":"email"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("generate-batch: %d %s", rec.Code, rec.Body.String())
+	}
+	batch := decodeData[generation.BatchResult](t, rec)
+	if len(batch.Generated) != 1 || batch.Generated[0] != "ivanov-sealur-ru" {
+		t.Fatalf("generated = %v (failed=%+v), want [ivanov-sealur-ru]", batch.Generated, batch.Failed)
+	}
+
+	// Подпись находится по email; version — sha256 от HTML.
+	rec = do(t, engine, http.MethodGet, "/api/v1/signature?email=ivanov@sealur.ru", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("by email: %d %s", rec.Code, rec.Body.String())
+	}
+	sig := decodeData[signatureByEmailResp](t, rec)
+	if !strings.Contains(sig.HTML, "ivanov@sealur.ru") {
+		t.Errorf("html не содержит email: %s", sig.HTML)
+	}
+	sum := sha256.Sum256([]byte(sig.HTML))
+	if want := hex.EncodeToString(sum[:]); sig.Version != want {
+		t.Errorf("version = %q, want sha256 %q", sig.Version, want)
+	}
+
+	// Регистр и пробелы по краям не важны: ключ тот же.
+	rec = do(t, engine, http.MethodGet, "/api/v1/signature?email=%20IVANOV@Sealur.RU%20", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("by email (case/space): %d %s", rec.Code, rec.Body.String())
+	}
+	if got := decodeData[signatureByEmailResp](t, rec); got.Version != sig.Version {
+		t.Errorf("version для другого регистра = %q, want %q", got.Version, sig.Version)
+	}
+
+	// Пустой email — 400, отсутствующая подпись — 404.
+	rec = do(t, engine, http.MethodGet, "/api/v1/signature", "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty email: %d %s", rec.Code, rec.Body.String())
+	}
+	// Ошибка обязательного параметра остаётся полевой: field=email.
+	var errResp response.ErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("decode error response: %v", err)
+	}
+	if len(errResp.Fields) != 1 || errResp.Fields[0].Field != "email" {
+		t.Errorf("fields = %+v, want ошибку по полю email", errResp.Fields)
+	}
+	rec = do(t, engine, http.MethodGet, "/api/v1/signature?email=nobody@sealur.ru", "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing signature: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type signatureByEmailResp struct {
+	HTML    string `json:"html"`
+	Version string `json:"version"`
 }

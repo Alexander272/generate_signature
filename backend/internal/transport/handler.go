@@ -41,6 +41,7 @@ func (h *Handler) Init(conf *config.Config) *gin.Engine {
 	router.RedirectFixedPath = false
 
 	router.Use(
+		cors(),
 		gin.LoggerWithConfig(gin.LoggerConfig{
 			Skip: func(c *gin.Context) bool {
 				path := c.Request.URL.Path
@@ -99,6 +100,29 @@ func (h *Handler) readiness(c *gin.Context) {
 		status, code = "not_ready", http.StatusServiceUnavailable
 	}
 	c.JSON(code, gin.H{"status": status, "checks": checks})
+}
+
+// cors открывает API для страниц Thunderbird-плагина (moz-extension://):
+// fetch с заголовком Authorization вызывает preflight OPTIONS, на который
+// Gin без этого middleware отвечал 404. Чужим origin'ам заголовки не отдаём.
+func cors() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		origin := c.GetHeader("Origin")
+		if !strings.HasPrefix(c.Request.URL.Path, "/api") || !strings.HasPrefix(origin, "moz-extension://") {
+			c.Next()
+			return
+		}
+		c.Header("Access-Control-Allow-Origin", origin)
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		c.Header("Access-Control-Max-Age", "86400")
+		c.Header("Vary", "Origin")
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		c.Next()
+	}
 }
 
 func securityHeaders() gin.HandlerFunc {

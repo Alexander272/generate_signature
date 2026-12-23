@@ -18,3 +18,12 @@ type SignatureData struct {
 	CreatedAt  time.Time      `json:"createdAt" db:"created_at"`
 	UpdatedAt  time.Time      `json:"updatedAt" db:"updated_at"`
 }
+
+// SignatureByEmail — подпись, найденная по email сотрудника: HTML и его
+// контентный хеш (version). Key — ключ файла в хранилище; наружу не
+// сериализуется.
+type SignatureByEmail struct {
+	Key     string `json:"-"`
+	HTML    string `json:"html"`
+	Version string `json:"version"`
+}

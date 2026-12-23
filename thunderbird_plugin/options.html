@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="ru">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Генерация подписи — настройки</title>
+  <style>
+    :root {
+      /* Светлая тема (в стиле Thunderbird) */
+      --bg-page: #f9f9fb;
+      --bg-card: #ffffff;
+      --text-primary: #15141a;
+      --text-secondary: #5b5b66;
+      --border-color: #cfcfd8;
+      --border-card: #e5e5ea;
+      --input-bg: #ffffff;
+      --accent: #0060df;
+      --accent-hover: #0250bb;
+      --accent-active: #054096;
+      --btn-sec-bg: #f0f0f4;
+      --btn-sec-hover: #e0e0e6;
+      --btn-sec-active: #cfcfd8;
+      --focus-ring: rgba(0, 96, 223, 0.25);
+      --radius: 6px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        /* Темная тема (автоматически подстраивается под тему Thunderbird) */
+        --bg-page: #1c1b22;
+        --bg-card: #23222b;
+        --text-primary: #fbfbfe;
+        --text-secondary: #cfcfd8;
+        --border-color: #52525e;
+        --border-card: #383842;
+        --input-bg: #1c1b22;
+        --accent: #0a84ff;
+        --accent-hover: #409cff;
+        --accent-active: #0060df;
+        --btn-sec-bg: #2b2a33;
+        --btn-sec-hover: #3a3944;
+        --btn-sec-active: #484753;
+        --focus-ring: rgba(10, 132, 255, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      margin: 0;
+      padding: 24px 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 540px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 10px;
+      padding: 24px 28px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .header {
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-card);
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0 0 4px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
+    input[type="url"],
+    input[type="password"],
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--text-primary);
+      background-color: var(--input-bg);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    /* Поле токена с кнопкой показа пароля */
+    .input-with-action {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-with-action input {
+      padding-right: 40px;
+    }
+
+    .toggle-visibility {
+      position: absolute;
+      right: 6px;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toggle-visibility:hover {
+      background-color: var(--btn-sec-bg);
+      color: var(--text-primary);
+    }
+
+    /* Поле интервала */
+    .interval-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #interval {
+      width: 110px;
+    }
+
+    .unit-label {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .hint {
+      color: var(--text-secondary);
+      font-size: 12px;
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    /* Панель действий */
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-card);
+    }
+
+    .btn {
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      border-radius: var(--radius);
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, transform 0.05s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-primary:active {
+      background-color: var(--accent-active);
+    }
+
+    .btn-secondary {
+      background-color: var(--btn-sec-bg);
+      color: var(--text-primary);
+      border-color: var(--border-color);
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--btn-sec-hover);
+    }
+
+    .btn-secondary:active {
+      background-color: var(--btn-sec-active);
+    }
+
+    /* Статусное сообщение */
+    #msg {
+      margin-top: 14px;
+      font-size: 13px;
+      min-height: 20px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    #msg:not(:empty) {
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      background-color: var(--btn-sec-bg);
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <header class="header">
+      <h1>Генерация подписи</h1>
+      <p>Настройки автоматической синхронизации корпоративной подписи</p>
+    </header>
+
+    <div class="form-group">
+      <label for="server">Адрес сервера</label>
+      <input id="server" type="url" placeholder="https://signatures.example.com">
+    </div>
+
+    <div class="form-group">
+      <label for="token">Токен доступа</label>
+      <div class="input-with-action">
+        <input id="token" type="password" autocomplete="off" placeholder="Введите ваш API-токен">
+        <button type="button" class="toggle-visibility" id="toggleToken" title="Показать или скрыть токен"
+          aria-label="Показать или скрыть токен">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="interval">Интервал проверки</label>
+      <div class="interval-row">
+        <input id="interval" type="number" min="5" max="1440" step="1">
+        <span class="unit-label">минут</span>
+      </div>
+      <div class="hint">От 5 до 1440 минут. Подпись в Thunderbird обновляется только при обнаружении изменений на
+        сервере.</div>
+    </div>
+
+    <div class="actions">
+      <button id="save" class="btn btn-primary">Сохранить</button>
+      <button id="sync" class="btn btn-secondary">Обновить сейчас</button>
+    </div>
+
+    <div id="msg" role="status"></div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="settings.js"></script>
+  <script src="options.js"></script>
+</body>
+
+</html>

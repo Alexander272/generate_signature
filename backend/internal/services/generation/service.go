@@ -5,6 +5,8 @@ package generation
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -192,6 +194,24 @@ func (s *Service) ListGenerated(ctx context.Context, templateID *uuid.UUID) ([]m
 		return nil, fmt.Errorf("реестр сгенерированных подписей не подключён")
 	}
 	return s.registry.List(ctx, templateID)
+}
+
+// GetSignatureByEmail ищет сгенерированную подпись по email сотрудника.
+// Ключ выводится тем же Slugify, что и в deriveKey, поэтому email
+// "ivanov@sealur.ru" находит ключ "ivanov-sealur-ru". Version — хеш
+// HTML: стабилен для одной подписи и меняется при перегенерировании.
+func (s *Service) GetSignatureByEmail(ctx context.Context, email string) (*models.SignatureByEmail, error) {
+	key := Slugify(email)
+	html, err := s.storage.Get(key)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(html))
+	return &models.SignatureByEmail{
+		Key:     key,
+		HTML:    html,
+		Version: hex.EncodeToString(sum[:]),
+	}, nil
 }
 
 // DeleteGenerated удаляет файл и запись реестра. Отсутствующий файл не

@@ -34,6 +34,11 @@ func Register(api *gin.RouterGroup, store *storage.Service, gen *generation.Serv
 		group.GET("/:key", h.get)
 		group.DELETE("/:key", h.deleteByKey)
 	}
+	// GET /signature?email=... — для Thunderbird-плагина: подпись по
+	// email сотрудника (ключ вычисляется тем же Slugify, что и при
+	// генерации). Ответ: { data: { html, version } }, где version —
+	// контентный хеш html (меняется при перегенерировании).
+	api.GET("/signature", h.getByEmail)
 }
 
 // list возвращает записи реестра сгенерированных подписей
@@ -67,6 +72,20 @@ func (h *Handlers) get(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
+}
+
+// getByEmail отдаёт подпись сотрудника по email (для Thunderbird-плагина).
+func (h *Handlers) getByEmail(c *gin.Context) {
+	email, ok := utils.RequireQuery(c, "email")
+	if !ok {
+		return
+	}
+	sig, err := h.generation.GetSignatureByEmail(c.Request.Context(), email)
+	if err != nil {
+		utils.SendError(c, err)
+		return
+	}
+	response.SendData(c, sig)
 }
 
 func (h *Handlers) deleteByKey(c *gin.Context) {

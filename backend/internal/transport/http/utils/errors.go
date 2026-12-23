@@ -3,6 +3,7 @@ package utils
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/Alexander272/generate_signature/backend/internal/models"
 	"github.com/Alexander272/generate_signature/backend/internal/models/response"
@@ -43,6 +44,17 @@ func RequireName(c *gin.Context, name string) bool {
 		return false
 	}
 	return true
+}
+
+// RequireQuery читает обязательный query-параметр, обрезая пробелы по
+// краям: пустое значение — 400 с ошибкой по этому полю.
+func RequireQuery(c *gin.Context, name string) (string, bool) {
+	value := strings.TrimSpace(c.Query(name))
+	if value == "" {
+		SendFieldError(c, name, models.ErrRequiredQueryParam)
+		return "", false
+	}
+	return value, true
 }
 
 // ParseUUID разбирает uuid из параметра роута; при ошибке шлёт 400 и

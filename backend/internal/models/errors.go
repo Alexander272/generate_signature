@@ -131,6 +131,8 @@ var (
 	ErrInvalidInput          = NewDomainError(errors.New("invalid input data"), http.StatusBadRequest, "BR001", "Переданы некорректные данные")
 	ErrRelatedRecordNotFound = NewDomainError(errors.New("related record not found"), http.StatusBadRequest, "BR002", "Указанный связанный ресурс не существует")
 	ErrNotValid              = NewDomainError(errors.New("data is not valid"), http.StatusBadRequest, "BR003", "Данные не валидны")
+	// ErrRequiredQueryParam — не передан обязательный query-параметр.
+	ErrRequiredQueryParam = NewDomainError(errors.New("обязательный параметр не указан"), http.StatusBadRequest, "BR006", "Не указан обязательный параметр запроса")
 	// Роль без прямых permissions допустима только при наследованиях.
 	ErrRoleRequiresPermissionOrInheritance = NewDomainError(errors.New("role must have at least one permission or inheritance"), http.StatusBadRequest, "BR005", "Роль должна содержать хотя бы один permission или наследование")
 

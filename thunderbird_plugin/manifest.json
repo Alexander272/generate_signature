@@ -1,0 +1,32 @@
+{
+  "manifest_version": 2,
+  "name": "Генерация подписи",
+  "version": "0.2.0",
+  "description": "Автоматически ставит корпоративную подпись из сервиса Генерация подписи",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "martynov@sealur.ru",
+      "strict_min_version": "91.0"
+    }
+  },
+  "permissions": [
+    "accountsRead",
+    "accountsIdentities",
+    "storage",
+    "alarms"
+  ],
+  "optional_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "config.js",
+      "settings.js",
+      "background.js"
+    ]
+  },
+  "options_ui": {
+    "page": "options.html"
+  }
+}

@@ -95,10 +95,14 @@ func (e *InputFieldError) Unwrap() error {
 
 // SendError is the centralized method for sending error responses.
 // It automatically detects:
-// 1. Gin/Validator validation errors (returns 400 with field details)
-// 2. JSON binding errors (syntax, type mismatch, custom unmarshalers — returns 400)
-// 3. Custom HTTPError implementations (uses their metadata)
-// 4. Unknown errors (returns 500)
+//  1. Gin/Validator validation errors (returns 400 with field details)
+//  2. JSON binding errors (syntax, type mismatch, custom unmarshalers — returns 400)
+//  3. Field errors (InputFieldError — returns 400 with field details); проверяются
+//     раньше HTTPError, чтобы имя поля не терялось, даже если под ошибкой
+//     лежит доменная ошибка
+//  4. Custom HTTPError implementations (uses their metadata)
+//  5. Unknown errors (returns 500)
+//
 // For server errors (5xx), it logs as Error and notifies the error_bot.
 // For client errors (4xx), it logs as Info.
 func SendError(c *gin.Context, err error, request ...any) {
@@ -148,11 +152,6 @@ func SendError(c *gin.Context, err error, request ...any) {
 			Tag:     "type",
 		})
 
-	case errors.As(err, &httpErr):
-		status = httpErr.Status()
-		code = httpErr.Code()
-		message = httpErr.Message()
-
 	case errors.As(err, &inputFieldErr):
 		status = http.StatusBadRequest
 		code = "BR004"
@@ -162,6 +161,11 @@ func SendError(c *gin.Context, err error, request ...any) {
 			Message: inputFieldErr.Err.Error(),
 			Tag:     "invalid",
 		})
+
+	case errors.As(err, &httpErr):
+		status = httpErr.Status()
+		code = httpErr.Code()
+		message = httpErr.Message()
 
 	default:
 		status = http.StatusInternalServerError

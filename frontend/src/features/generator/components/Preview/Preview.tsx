@@ -40,12 +40,18 @@ export const Preview: FC<Props> = ({ templateId, values, rowIndex, rowCount }) =
 	return (
 		<Paper
 			variant='outlined'
+			// Свёрнутая полоса целиком — кнопка «развернуть»: кнопку не нужно
+			// искать взглядом. В развёрнутом виде клик по содержимому (превью)
+			// ничего не делает — сворачивает только стрелка.
+			onClick={!expanded ? () => setExpanded(true) : undefined}
+			title={!expanded ? 'Развернуть предпросмотр' : undefined}
 			sx={{
 				p: expanded ? 1.5 : 1,
 				flex: expanded ? '1 1 380px' : '0 0 48px',
 				minWidth: expanded ? 300 : 48,
 				position: 'sticky',
 				top: 16,
+				cursor: expanded ? 'default' : 'pointer',
 				transition: 'flex-basis 0.3s ease, min-width 0.3s ease, padding 0.3s ease',
 			}}
 		>
@@ -81,7 +87,12 @@ export const Preview: FC<Props> = ({ templateId, values, rowIndex, rowCount }) =
 					)}
 					<IconButton
 						size='small'
-						onClick={() => setExpanded(prev => !prev)}
+						onClick={event => {
+							// Не даём клику всплыть до Paper: в свёрнутом виде он и так
+							// разворачивает, а кнопка должна переключать однозначно.
+							event.stopPropagation()
+							setExpanded(prev => !prev)
+						}}
 						aria-label={expanded ? 'Свернуть предпросмотр' : 'Развернуть предпросмотр'}
 						title={expanded ? 'Свернуть предпросмотр' : 'Развернуть предпросмотр'}
 					>
