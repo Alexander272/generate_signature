@@ -40,6 +40,16 @@
 на …». Это ожидаемо — достаточно один раз сохранить адрес на странице
 настроек.
 
+## Сборка
+Из этой папки (или `make -C thunderbird_plugin` из корня репозитория):
+```
+make         # → signGen.zip (только при изменениях файлов)
+make check   # синтаксис JS + валидность manifest.json
+make clean   # удалить архив
+```
+Архив в репозиторий не коммитится (`thunderbird_plugin/*.zip` в `.gitignore`).
+Для установки в Thunderbird распакуйте архив или выберите `manifest.json`.
+
 ## Контракт API
 `GET /api/v1/signature?email=<email>` — подпись сотрудника по email. Ключ
 файла выводится из email (slug: `ivanov@sealur.ru` → `ivanov-sealur-ru`),
